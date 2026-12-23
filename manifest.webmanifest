@@ -1,6 +1,6 @@
 {
- "name": "Crew Sim A320",
- "short_name": "Crew Sim",
+ "name": "SimCrew",
+ "short_name": "SimCrew",
  "start_url": "./",
  "scope": "./",
  "display": "standalone",
