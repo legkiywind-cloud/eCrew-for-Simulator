@@ -1510,9 +1510,8 @@ async function loadAuth(){
     var sn=await Promise.race([AUTH.db.doc('data/users/'+AUTH.uid+'/auth').get(),tmo]);a=sn.exists?cl(sn.data()):null}catch(e){}}
   if(!a){try{a=JSON.parse(localStorage.getItem('crewsim.auth')||'null')}catch(e){}}
   AUTH.accounts=(a&&a.accounts)||{};
-  var seeded=null;try{seeded=localStorage.getItem('crewsim.seeded')}catch(e){}
-  if(!Object.keys(AUTH.accounts).length||(!seeded&&!AUTH.accounts['PILOT01'])){AUTH.accounts['PILOT01']={name:'PILOT01',salt:'91dafe86acba592427d3055aac1873e4',hash:'7027d42c01c051aa33f65bf713ab8fa072bb0dc3fed1a7de45a4c0c7ed93c0ed',base:'OVB',legacy:true,admin:true,created:todayStr};saveAuth()}
-  try{localStorage.setItem('crewsim.seeded','1')}catch(e){}
+  /* убрать прежний заранее вписанный профиль */
+  if(AUTH.accounts.PILOT01&&AUTH.accounts.PILOT01.hash==='7027d42c01c051aa33f65bf713ab8fa072bb0dc3fed1a7de45a4c0c7ed93c0ed'){delete AUTH.accounts.PILOT01;saveAuth();try{['crewsim.sess','crewsim.seeded','crewsim.v1'].forEach(function(k){localStorage.removeItem(k)})}catch(e){}}
   var ids=Object.keys(AUTH.accounts);
   if(ids.length&&!ids.some(function(k){return AUTH.accounts[k].admin})){var ad=ids.filter(function(k){return AUTH.accounts[k].legacy})[0]||ids[0];AUTH.accounts[ad].admin=true;saveAuth()}
 }
@@ -1562,7 +1561,7 @@ async function init(){
 }
 function viewAuth(){
   var logo='<div class="alogo2"><svg viewBox="0 0 24 24"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg><b>SimCrew</b><span>A320 Family · simulator</span></div>';
-  var foot='<div class="afoot"><span>Training simulator, version 79. Not affiliated with any airline or its apps.</span></div>';
+  var foot='<div class="afoot"><span>Training simulator, version 80. Not affiliated with any airline or its apps.</span></div>';
   if(S.status==='loading')return '<div class="auth">'+logo+'<div class="note" style="text-align:center">Loading…</div></div>'+foot;
   var first=false,base=S.authBase||'DME',f='';
   if(first){
@@ -1577,6 +1576,7 @@ function viewAuth(){
     f+='<div class="af"><input id="au-id" aria-label="Crew ID" maxlength="12" autocapitalize="characters" autocomplete="username" placeholder="Crew ID"></div>';
     f+='<div class="af"><div class="pw"><input id="au-pw" type="password" aria-label="Password" autocomplete="current-password" placeholder="Password"><button type="button" class="eye" data-act="pwtog" aria-label="Show password"><svg viewBox="0 0 24 24"><path d="M2 12s3.600-7 10-7 10 7 10 7-3.600 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div></div>';
     f+='<div class="arow"><label class="chk"><input id="au-keep" type="checkbox" checked> Keep me logged in.</label><button class="linkb" data-act="forgot">Forgot Password?</button></div>';
+    if(!Object.keys(AUTH.accounts).length)f+='<div class="seg" id="au-base"><button data-act="authbase" data-v="DME" class="'+(base==='DME'?'on':'')+'">Domodedovo DME</button><button data-act="authbase" data-v="OVB" class="'+(base==='OVB'?'on':'')+'">Tolmachevo OVB</button></div><div class="note" style="text-align:center">First sign-in: the Crew ID and password you enter are saved on this phone. Type carefully.</div>';
     f+='<div class="aerr" id="au-err" role="alert"></div><button class="lbtn on" data-act="login">Log In</button>';
   }
   return '<div class="auth">'+logo+'<div class="afs">'+f+'</div></div>'+foot;
@@ -1619,7 +1619,7 @@ function adminPanel(){
 function accountPanel(){
   return '<button class="mlogout" data-act="logout">Log out</button><button class="mdel" data-act="delacc">'+(S.delArm?'Tap again to delete':'Delete profile')+'</button>'+
     (S.delArm?'<div class="mfootnote">This removes the roster and settings of this profile. It cannot be undone.</div>':'')+
-    '<div class="mfootnote">SimCrew · version 79<br>Unofficial tool for flight simulators, not affiliated with any airline. Next month’s roster is published between the 25th and 30th. Reporting is 1 hour before departure, debriefing 20 minutes after arrival.</div>';
+    '<div class="mfootnote">SimCrew · version 80<br>Unofficial tool for flight simulators, not affiliated with any airline. Next month’s roster is published between the 25th and 30th. Reporting is 1 hour before departure, debriefing 20 minutes after arrival.</div>';
 }
 function authErr(t){var el=$('#au-err');if(el)el.textContent=t}
 function doLogout(){
@@ -2066,6 +2066,12 @@ var H={
     var id=($('#au-id').value||'').trim().toUpperCase(),pw=$('#au-pw').value,acc=AUTH.accounts[id];
     if(S.lockUntil&&Date.now()<S.lockUntil){authErr('Too many attempts. Wait half a minute.');return}
     if(!id||!pw){authErr('Enter Crew ID and password');return}
+    if(!acc&&!Object.keys(AUTH.accounts).length){
+      if(!/^[A-Z0-9]{3,12}$/.test(id)){authErr('Crew ID: 3 to 12 letters or digits');return}
+      if(pw.length<6){authErr('Password must be at least 6 characters');return}
+      t.disabled=true;var salt=rnd(16),nh=await hashPw(pw,salt);t.disabled=false;
+      acc=AUTH.accounts[id]={name:id,salt:salt,hash:nh,base:S.authBase||'DME',legacy:true,admin:true,created:todayStr};saveAuth();
+    }
     if(!acc){authErr('No such profile. The administrator adds profiles.');return}
     t.disabled=true;var hh=await hashPw(pw,acc.salt);t.disabled=false;
     if(hh!==acc.hash){S.fails=(S.fails||0)+1;if(S.fails>=5){S.lockUntil=Date.now()+30000;S.fails=0}authErr('Wrong password');return}
@@ -2074,7 +2080,7 @@ var H={
     boot(id);
   },
   register:async function(t){
-    return; /* регистрация выключена */
+    return; /* экрана регистрации нет */
     var id=($('#au-id').value||'').trim().toUpperCase(),pw=$('#au-pw').value,pw2=$('#au-pw2').value,nm=($('#au-name').value||'').trim();
     if(!/^[A-Z0-9]{3,12}$/.test(id)){authErr('Crew ID: 3 to 12 letters or digits');return}
     if(AUTH.accounts[id]){authErr('This Crew ID is taken. Log in or choose another.');return}
