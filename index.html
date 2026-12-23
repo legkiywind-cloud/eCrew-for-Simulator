@@ -1,0 +1,2184 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Crew Sim A320</title>
+<meta name="theme-color" content="#262626">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>:root{color-scheme:light;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}html{background:#262626}body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
+</head><body>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Roboto:wght@400;500;700&display=swap">
+<style>
+/* Layout: Material-style crew app. Blue app bar, scrolling day list of white duty cards with a color bar on the right edge, red next-duty strip and 5-tab bar at the bottom. */
+:root{
+  --bar:#2196F3; --bg:#FAFAFA; --card:#FFFFFF; --ink:#212121; --muted:#6B6B6B; --line:#E0E0E0;
+  --dcard:var(--card); --dfg:var(--ink); --dline:var(--line); --link:#1E88E5; --green:#689F38; --offbar:#8BC34A; --red:#E5402C; --map:#D4EAFA; --grid:#B9D6EE; --shadow:0 1px 3px rgba(0,0,0,.22);
+  --tab:50px; --f:'Roboto',system-ui,-apple-system,'Segoe UI',sans-serif;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bar:#1565C0; --bg:#262626; --card:#383838; --ink:#F2F2F2; --muted:#B0B0B0; --line:#4a4a4a;
+    --dcard:var(--card); --dfg:var(--ink); --dline:var(--line); --link:#64B5F6; --green:#9CCC65; --offbar:#7CB342; --red:#E53935; --map:#1B2C3B; --grid:#2A4157; --shadow:0 0 0 1px #2c2c2c; color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bar:#1565C0; --bg:#262626; --card:#383838; --ink:#F2F2F2; --muted:#B0B0B0; --line:#4a4a4a;
+  --dcard:var(--card); --dfg:var(--ink); --dline:var(--line); --link:#64B5F6; --green:#9CCC65; --offbar:#7CB342; --red:#E53935; --map:#1B2C3B; --grid:#2A4157; --shadow:0 0 0 1px #2c2c2c; color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--f);font-size:15px;line-height:1.4;font-variant-numeric:tabular-nums;
+  padding-block:0 calc(var(--tab) + 64px + env(safe-area-inset-bottom,0px))}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--bar);z-index:10}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;-webkit-tap-highlight-color:transparent}
+:focus-visible{outline:2px solid var(--link);outline-offset:2px}
+.in{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));max-width:600px;margin:0 auto}
+.bar[hidden]{display:none}
+.bar{position:sticky;top:env(safe-area-inset-top,0px);z-index:6;background:var(--bar);color:#fff;height:56px;box-shadow:0 2px 4px rgba(0,0,0,.2)}
+.barin{display:flex;align-items:center;gap:12px;height:100%}
+.barin h1{font-size:20px;font-weight:500;margin:0;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bb{border:0;background:transparent;color:#fff;width:40px;height:40px;margin-left:-8px;display:grid;place-items:center;border-radius:50%}
+.bb svg{width:24px;height:24px;stroke:#fff;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.utc{font-size:13.5px;font-weight:500;white-space:nowrap}
+#savestat{font-size:12px;opacity:.85;white-space:nowrap}
+
+.pad{padding-block:16px}
+.loadbtn{display:block;width:100%;border:0;background:transparent;color:var(--muted);padding:14px 0;font-size:15px}
+.mon{font-size:26px;font-weight:700;color:var(--muted);padding:6px 0 4px}
+.card.blank{border-right-color:#d0d0d0;padding-block:12px 28px}
+.card.blank .ot{color:var(--ink);font-weight:400;margin:0}
+.dh{display:flex;gap:12px;align-items:baseline;padding:14px 0 6px;scroll-margin-top:16px}
+.dd{font-size:21px;font-weight:700}
+.dw{font-size:21px}
+.dh.today .dd{color:var(--link)}
+.dh.today::after{content:"today";font-size:12px;font-weight:500;color:var(--link);margin-left:auto}
+.card{background:var(--card);border-radius:4px;box-shadow:var(--shadow);border-right:9px solid var(--link);padding:10px 12px 10px 14px}
+.offhit{display:block;width:100%;text-align:left;background:none;border:0;padding:0;color:inherit;font:inherit}
+.card.kd{border-right-color:var(--link)}
+.card.kd .ot{color:var(--link)}
+.card.kr{border-right-color:var(--red)}
+.card.kr .ot{color:var(--red)}
+.pk{margin-top:10px}
+.card.sb{border-right-color:#26C6DA}
+.card.sb .fn{color:#26C6DA;font-size:20px;min-width:auto}
+.sbrow{display:flex;gap:10px;align-items:baseline;font-size:21px;padding:6px 0}
+.sbrow .cd{color:#26C6DA}.sbrow b{font-weight:700}
+.utcnote{text-align:center;color:var(--muted);font-size:13px;padding:2px 0 0}
+.card.duty{border-right:9px solid #2196F3}
+.card.hotel{margin-top:14px;padding-block:8px}
+.ht{color:#F57C00;font-size:22px;font-weight:500}
+.rest{text-align:right;font-size:17px}
+.card.duty sup{font-size:.55em;margin-left:1px}
+.card+.card{margin-top:0}
+.card.duty .rt{font-weight:700;font-size:21px;padding:6px 0}
+.card.duty .fn{color:#1E88E5}
+.card.duty .fm span{font-weight:400}
+.card.duty .ff{color:#2E7D32}
+.card.duty:not(.past) .fm{color:var(--ink)}
+.card.off{border-right-color:var(--offbar);padding-block:14px}
+.sm{color:var(--muted);font-size:15px}
+.ot{color:var(--green);font-size:22px;font-weight:500;margin-bottom:6px}
+.fr{display:grid;grid-template-columns:54px minmax(0,1fr) 30px;align-items:center;width:100%;border:0;background:transparent;text-align:left;padding:7px 0;min-height:44px}
+.fn{color:var(--link);font-size:22px}
+.fm{display:flex;gap:10px;align-items:baseline;font-size:22px;white-space:nowrap}
+.fm b{font-weight:700}
+.ff{color:var(--green);font-weight:700;text-align:right;font-size:20px}
+.fr.dn .fm{color:var(--muted)}
+.hint{background:var(--card);border-radius:4px;box-shadow:var(--shadow);border-left:6px solid var(--link);padding:14px;margin:12px 0;display:flex;flex-direction:column;gap:10px;align-items:flex-start}
+
+.btn{border:0;border-radius:4px;padding:11px 16px;font-weight:500;background:var(--bar);color:#fff;font-size:14px;text-transform:uppercase;letter-spacing:.04em}
+.btn.ghost{background:transparent;color:var(--link);border:1px solid var(--line)}
+.btn.sm2{padding:8px 12px;font-size:12.5px}
+.linkb{border:0;background:transparent;color:var(--link);font-weight:500;padding:8px 4px;font-size:13.5px;text-transform:uppercase;letter-spacing:.03em}
+.nextduty{position:fixed;left:0;right:0;bottom:calc(var(--tab) + env(safe-area-inset-bottom,0px));z-index:5;border:0;text-align:left;background:var(--red);color:#fff;font-size:17px;font-weight:700;
+  padding:13px max(16px,env(safe-area-inset-right,0px)) 13px max(16px,env(safe-area-inset-left,0px));line-height:1.25}
+.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:7;background:var(--card);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,1fr);
+  padding:0 max(4px,env(safe-area-inset-right,0px)) env(safe-area-inset-bottom,0px) max(4px,env(safe-area-inset-left,0px));height:calc(var(--tab) + env(safe-area-inset-bottom,0px))}
+.tabbar button{border:0;background:transparent;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:11.5px;color:var(--muted);min-width:0;padding:0}
+.tabbar button.on{color:var(--link)}
+.tabbar svg{width:26px;height:26px;fill:currentColor}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--tab) + 76px + env(safe-area-inset-bottom,0px));background:#323232;color:#fff;padding:10px 16px;border-radius:4px;font-size:14px;z-index:20;max-width:calc(100vw - 32px)}
+
+.band{background:#3a3a3c;color:#fff;padding-block:14px 16px}
+.bar.dark{background:#2c2c2e}
+.bacts{display:flex;gap:2px;min-width:112px;justify-content:flex-end}
+.bb.back{min-width:112px}
+.bar.dark h1{text-align:center}
+.bb.back{width:auto;border-radius:18px;padding:0 10px 0 4px;gap:2px;display:flex;align-items:center;font-size:17px}
+.bb.back svg{width:22px;height:22px}
+.brt{text-align:center;font-size:17px;font-weight:700;margin:-6px 0 6px}
+.panel.dk{background:#48484a;color:#fff;border-radius:10px;box-shadow:none}
+.panel.dk.nopad{padding:0;overflow:hidden;gap:0}
+.panel.dk .note.lt{color:#d8d8dc}
+.panel.dk .linkb{color:#8ec5ff}
+.facts3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 8px}
+.facts3 span{display:block;color:#c8c8cc;font-size:15px}
+.facts3 b{display:block;font-size:19px;font-weight:700;margin-top:3px}
+.facts3 small{display:block;font-size:12px;color:#c8c8cc;margin-top:2px}
+.facts3 .fc{text-align:center}.facts3 .fr2{text-align:right}
+.panel.dk .map .sea{fill:url(#sg)}
+.panel.dk .map .wat{fill:#0f3560;stroke:#2a6aa6;stroke-width:.5}
+.map .land{fill:#1b6862;stroke:#5fc4b6;stroke-width:.7;stroke-linejoin:round;filter:url(#tx)}
+.panel.dk .map text{paint-order:stroke;stroke:#08203a;stroke-width:3px}
+.panel.dk .map .gr{stroke:#1d4a78}
+.panel.dk .map text{fill:#fff;font-size:10px;font-weight:700}
+.panel.dk .mfoot{padding:10px 16px 12px;justify-content:space-between;background:#1a3b66;font-size:19px;font-weight:700;color:#fff}
+.panel.dk .mfoot svg{fill:#d8d8dc}
+.crew{display:flex;align-items:center;gap:14px;width:100%;border:0;background:transparent;color:#fff;font-size:20px;font-weight:500;padding:4px 0}
+.crew svg{width:30px;height:30px;fill:#fff}
+.crew span{flex:1;text-align:left}
+.crew b{font-size:22px;font-weight:700}.crew i{font-style:normal;margin-left:6px;font-weight:400}
+.bt{text-align:center;font-size:21px;opacity:.92}
+.bt b{font-weight:700;opacity:1}
+.bc{display:flex;justify-content:space-between;align-items:center;font-size:38px;font-weight:500;margin:10px 0 4px;padding-inline:6px}
+.bc svg{width:38px;height:38px;fill:#fff;transform:rotate(90deg)}
+.bz{display:flex;justify-content:space-between;gap:8px;font-size:21px;font-weight:500;margin-top:2px}
+.bz small,.bl small{font-size:14px;font-weight:400;opacity:.85}
+.bl{display:flex;justify-content:space-between;gap:8px;font-size:15px;opacity:.9;margin-top:2px}
+.bz>div:last-child,.bl>div:last-child{text-align:right}
+.legs{display:flex;gap:8px;flex-wrap:wrap;padding-block:12px 4px}
+.leg{border:1px solid var(--line);background:var(--card);border-radius:16px;padding:6px 14px;font-weight:500;font-size:13.5px}
+.leg.on{background:var(--bar);color:#fff;border-color:var(--bar)}
+.panel{background:var(--card);border-radius:4px;box-shadow:var(--shadow);padding:16px;margin-top:12px;display:flex;flex-direction:column;gap:14px}
+.facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px 8px;text-align:center}
+.facts span{display:block;color:var(--muted);font-size:14px}
+.facts b{display:block;font-size:20px;font-weight:500;margin-top:2px;overflow-wrap:anywhere}
+.map{width:100%;height:auto;display:block;border-radius:2px}
+.map .sea{fill:var(--map)}
+.map .gr{stroke:var(--grid);stroke-width:1}
+.map .pa{stroke:#EF3B36;stroke-width:1.8;fill:none}
+.map .pin{fill:#E53935;stroke:#fff;stroke-width:.9}
+.map .pinc{fill:#fff}
+.map text{fill:var(--ink);font-size:12px;font-weight:700;text-anchor:middle;font-family:var(--f)}
+.mfoot{display:flex;justify-content:space-around;font-size:21px;font-weight:500}
+.mfoot span{display:flex;gap:8px;align-items:center}
+.mfoot svg{width:26px;height:26px;fill:var(--muted)}
+.acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.ok{background:var(--green)}
+
+h2{font-size:18px;font-weight:500;margin:0}
+.field{display:flex;flex-direction:column;gap:6px}
+.field>span,.lbl{font-size:13px;color:var(--muted)}
+.seg{display:flex;border:1px solid var(--line);border-radius:4px;overflow:hidden}
+.seg button{flex:1;border:0;background:transparent;padding:10px 6px;font-size:14px}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button.on{background:var(--bar);color:#fff;font-weight:500}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{border:1px solid var(--line);background:transparent;border-radius:16px;padding:7px 14px;font-size:13.5px}
+.chip.on{background:var(--bar);color:#fff;border-color:var(--bar)}
+input[type=search],input[type=text],input[type=number],input[type=date],input[type=time],select{width:100%;min-width:0;border:0;border-bottom:1px solid var(--muted);background:transparent;padding:9px 2px;font-size:16px;border-radius:0}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.mn{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.mn span{font-size:18px;font-weight:500}
+.mn button{width:40px;height:40px;border-radius:50%;border:0;background:var(--bg);font-size:22px}
+.note{font-size:13px;color:var(--muted)}
+.banner{background:var(--card);border-left:6px solid var(--muted);border-radius:4px;box-shadow:var(--shadow);padding:10px 12px;font-size:13.5px;margin-top:12px}
+.banner.err{border-left-color:var(--red)}
+.empty{color:var(--muted);padding:8px 0}
+
+.rte{border-top:1px solid var(--line)}
+.rte:first-child{border-top:0}
+.rte>button{width:100%;border:0;background:transparent;text-align:left;padding:12px 0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px}
+.rr{font-size:20px;font-weight:700}
+.rc{font-size:13px;color:var(--muted);min-width:0}
+.rk{text-align:right;font-size:14px;grid-row:1/span 2;grid-column:2;align-self:center}
+.addform{display:flex;flex-direction:column;gap:12px;padding-bottom:16px}
+.chk{display:flex;gap:10px;align-items:center}
+.chk input{width:20px;height:20px}
+.big{display:flex;margin:0}
+.big>div{flex:1;min-width:0}
+.big>div+div{border-left:1px solid var(--line);padding-left:14px}
+.big dt{font-size:13px;color:var(--muted)}
+.big dd{margin:2px 0 0;font-size:26px;font-weight:500}
+.bar2{display:grid;grid-template-columns:78px minmax(0,1fr) 56px;gap:10px;align-items:center;font-size:14px;margin:8px 0}
+.bar2 .tr{height:10px;background:var(--bg);border-radius:2px;overflow:hidden}
+.bar2 .fl{display:block;height:100%;background:var(--bar)}
+.lrow{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid var(--line);align-items:center}
+.lrow:first-of-type{border-top:0}
+@media (prefers-reduced-motion:no-preference){.btn:active,.fr:active{opacity:.7}}
+
+/* компактный вид: плотнее и мельче, как в приложении экипажа */
+.bar{height:46px}
+.barin h1{font-size:17px}
+.mon{font-size:16px;padding:8px 0 0}
+.dh{padding:10px 0 4px;gap:10px}
+.dd,.dw{font-size:16px}
+.card{padding:7px 10px 7px 12px;border-right-width:10px;border-radius:5px}
+.card.duty .rt{font-size:15px;padding:3px 0}
+.fr{grid-template-columns:46px minmax(0,1fr) 22px;padding:3px 0;min-height:26px}
+.fn{font-size:15px}
+.fm{font-size:15px;gap:8px}
+.fm>span:first-child{min-width:48px}
+.ff{font-size:15px}
+.ot{font-size:16px;margin-bottom:2px}
+.sm{font-size:13px}
+.card.off{padding-block:9px}
+.card.blank{padding-block:9px 22px}
+.sbrow{font-size:15px;padding:3px 0;gap:8px}
+.card.sb .fn{font-size:15px}
+.ht{font-size:16px}
+.rest{font-size:13px}
+.card.hotel{margin-top:10px;padding-block:6px}
+.utcnote{font-size:12px}
+.loadbtn{padding:8px 0;font-size:13px}
+.nextduty{font-size:14px;padding-block:8px}
+.tabbar button{font-size:10.5px;gap:1px}
+.tabbar svg{width:22px;height:22px}
+body{padding-block:0 calc(var(--tab) + 48px + env(safe-area-inset-bottom,0px))}
+.band{padding-block:8px 10px}
+.bt{font-size:15px}
+.bc{font-size:22px;margin:4px 0 0}
+.bc svg{width:20px;height:20px}
+.brt{font-size:13px;margin:-2px 0 4px}
+.bz{font-size:14px}
+.bz small{font-size:11.5px}
+.panel{padding:12px;margin-top:8px;gap:10px}
+.panel.dk{border-radius:8px}
+.facts3{gap:10px 8px}
+.facts3 span{font-size:12px}
+.facts3 b{font-size:15px;margin-top:1px}
+.facts3 small{font-size:10.5px}
+.panel.dk.nopad{position:relative}
+.panel.dk .mfoot{position:absolute;left:8px;right:8px;bottom:8px;padding:0;background:transparent;pointer-events:none;font-size:14px}
+.panel.dk .mfoot span{background:rgba(24,34,52,.82);border-radius:14px;padding:4px 11px 4px 8px}
+.mfoot svg{width:20px;height:20px}
+.crew{font-size:16px;gap:10px;padding:2px 0}
+.crew svg{width:22px;height:22px}
+.crew b{font-size:17px}
+.bb.back{font-size:15px}
+.bb{width:36px;height:36px}
+
+/* Duty Details: верх как в оригинале, тонкая тёмная шапка */
+.bar.dark{background:#3a3a3c;height:40px;box-shadow:none;border-bottom:1px solid #58585b}
+.bar.dark .barin h1{font-size:14px;font-weight:700}
+.bar.dark .bb{width:30px;height:30px}
+.bar.dark .bb svg{width:19px;height:19px}
+.bar.dark .bb.back{font-size:14px;font-weight:500;min-width:84px}
+.bar.dark .bb.back svg{width:17px;height:17px}
+.bar.dark .bacts{min-width:84px;opacity:.75}
+.band{padding-block:8px 6px}
+.bt{font-size:15px;font-weight:400}
+.bt b{font-weight:700}
+.bc{font-size:20px;font-weight:700;margin:6px 0 0;padding-inline:4px}
+.bc svg{width:20px;height:20px}
+.brt{font-size:12.5px;font-weight:700;margin:-4px 0 4px}
+.bz{font-size:15px;font-weight:700;margin-top:0}
+.bz small{font-size:12px;font-weight:400;opacity:.9}
+.bz>div:last-child{margin-top:2px}
+
+
+/* Duty Details: серый фон всего экрана, как в оригинале */
+body.fl,body.fl #app,body.fl main,body.fl .scr{background:#3a3a3c}
+body.fl .panel.dk{background:#4a4a4c}
+body.fl .band{padding-block:4px 10px}
+body.fl .bt{margin-top:2px}
+
+/* Duty Details: блок рейса и подвал карты как в оригинале */
+body.fl .bar.dark{background:#3a3a3c}
+body.fl .band{background:transparent;padding:8px 16px 0}
+body.fl .band .in{background:#4a4a4c;border-radius:8px;padding:8px 12px 10px;max-width:568px}
+body.fl .band .in{padding-left:12px;padding-right:12px}
+body.fl .bz{margin-top:4px}
+body.fl .panel.dk{margin-top:8px}
+body.fl .panel.dk:not(.nopad){padding:10px 14px}
+body.fl .facts3{gap:6px 8px}
+body.fl .facts3 span{font-size:12px;line-height:1.25}
+body.fl .facts3 b{font-size:14px;line-height:1.25;margin-top:0}
+.inf{display:inline-block;width:11px;height:11px;border-radius:50%;background:#d0d0d4;color:#4a4a4c;font:700 8px/11px sans-serif;text-align:center;vertical-align:1px;margin-left:2px}
+body.fl .panel.dk.nopad{overflow:hidden}
+body.fl .panel.dk .map{display:block;width:100%;height:auto}
+body.fl .panel.dk .map .wat{fill:#12356a}
+body.fl .map .land{fill:#2c9c8f;stroke:#7fe0cf;stroke-width:.5}
+body.fl .panel.dk .map .pa{stroke:#e0372e;stroke-width:1.6;stroke-linecap:round}
+body.fl .panel.dk .map .pin{fill:#e8453c;stroke:#fff;stroke-width:.5}
+body.fl .panel.dk .map text.ct{fill:rgba(255,255,255,.75);stroke:none;font-size:6.5px;font-weight:600;letter-spacing:2.4px;text-anchor:middle}
+body.fl .panel.dk .mfoot{position:static;display:flex;justify-content:space-between;align-items:center;padding:8px 12px 10px;background:#4a4a4c;font-size:14px;font-weight:700;pointer-events:auto}
+body.fl .panel.dk .mfoot span{background:transparent;padding:0;display:flex;align-items:center;gap:6px;text-shadow:none}
+body.fl .panel.dk .mfoot svg{width:18px;height:18px;fill:#e6e6ea}
+
+/* Duty Details: блок рейса крупнее */
+body.fl .band .in{padding:14px 14px 18px}
+body.fl .bt{font-size:18px;margin:0 0 4px}
+body.fl .bc{font-size:28px;margin:14px 0 0;padding-inline:6px}
+body.fl .bc svg{width:28px;height:28px}
+body.fl .brt{font-size:15px;margin:0 0 6px}
+body.fl .bz{font-size:18px;margin-top:20px}
+body.fl .bz small{font-size:13px}
+
+/* Duty Details: остальные блоки крупнее, как в оригинале */
+body.fl .panel.dk:not(.nopad){padding:16px 16px}
+body.fl .facts3{gap:12px 8px}
+body.fl .facts3 span{font-size:15px;line-height:1.35}
+body.fl .facts3 b{font-size:17px;line-height:1.4;margin-top:1px}
+.inf{width:14px;height:14px;font-size:10px;line-height:14px}
+body.fl .panel.dk .mfoot{padding:12px 14px 14px;font-size:16px}
+body.fl .panel.dk .mfoot svg{width:22px;height:22px}
+body.fl .crew{font-size:17px;gap:14px;min-height:36px}
+body.fl .crew svg{width:28px;height:28px}
+body.fl .crew b{font-size:18px}
+
+.banner.ok{background:#1f4d3a;color:#fff}
+.banner .linkb{color:#9fe0c0;margin-left:10px}
+.fl.w{background:#e8453c}
+.bk{width:100%;box-sizing:border-box;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:8px;font:12px monospace;resize:vertical}
+.bar2>span:last-child{white-space:nowrap;font-size:13px}
+
+/* вход и регистрация */
+body.auth .bar,body.auth #tabs,body.auth #nd{display:none}
+body.auth main{padding-bottom:24px}
+.auth{max-width:380px;margin:0 auto;padding:48px 20px 24px;display:flex;flex-direction:column;gap:16px}
+.alogo{display:flex;align-items:center;gap:12px;justify-content:center;margin-bottom:14px}
+.alogo svg{width:48px;height:48px;padding:10px;border-radius:13px;background:#1f6fd1;fill:#fff;box-sizing:border-box;transform:rotate(45deg)}
+.alogo b{display:block;font-size:27px;letter-spacing:.3px}
+.alogo span{font-size:13px;color:var(--muted)}
+.afs{display:flex;flex-direction:column;gap:12px}
+.af label{display:block;font-size:12.5px;color:var(--muted);margin-bottom:5px}
+.af input{width:100%;box-sizing:border-box;height:46px;border-radius:9px;border:1px solid var(--line);background:rgba(0,0,0,.18);color:var(--ink);padding:0 12px;font-size:16px}
+.pw{position:relative}.pw input{padding-right:46px}
+.eye{position:absolute;right:2px;top:2px;width:42px;height:42px;border:0;background:transparent;display:flex;align-items:center;justify-content:center}
+.eye svg{width:22px;height:22px;fill:none;stroke:var(--muted);stroke-width:1.8}
+.arow{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:14px;color:var(--muted)}
+.chk{display:flex;align-items:center;gap:8px}
+.aerr{color:#ff8a80;font-size:14px;min-height:18px}
+.btn.dng{background:#8e2b25}
+
+/* вход: тёмный экран, крупные поля */
+.auth{padding-top:70px}
+.alogo2{display:flex;flex-direction:column;align-items:center;gap:4px;margin-bottom:46px;text-align:center}
+.alogo2 svg{width:54px;height:54px;fill:#fff;transform:rotate(45deg)}
+.alogo2 b{font-size:44px;font-weight:800;font-style:italic;letter-spacing:.5px;line-height:1.1}
+.alogo2 span{font-size:13px;color:var(--muted);letter-spacing:.3px}
+.auth .afs{gap:18px}
+.auth .af input{height:54px;border-radius:7px;border:1px solid #5a5a5a;background:transparent;font-size:18px;padding:0 14px}
+.auth .af input::placeholder{color:#9a9a9a}
+.auth .pw input{padding-right:52px}
+.auth .eye{width:48px;height:50px}
+.auth .arow{font-size:15px;margin-top:6px}
+.auth .chk input{width:22px;height:22px}
+.lbtn{height:54px;border:0;border-radius:7px;background:#808080;color:#fff;font-size:19px;font-weight:700;margin-top:10px}
+.lbtn.on:active{background:#6c6c6c}
+.afoot{position:fixed;left:0;right:0;bottom:0;padding:12px 20px calc(14px + env(safe-area-inset-bottom,0px));text-align:center;font-size:12px;color:var(--muted)}
+body:not(.auth) .afoot{display:none}
+.ain{width:100%;box-sizing:border-box;height:44px;border-radius:8px;border:1px solid var(--line);background:rgba(0,0,0,.18);color:var(--ink);padding:0 12px;font-size:16px;margin-bottom:8px}
+.auth .arow{font-size:14px;white-space:nowrap}.auth .arow .linkb{text-transform:none;font-size:14px;letter-spacing:0;padding:0}
+
+/* ===== v45: единое оформление ===== */
+:root,:root[data-theme="dark"],:root[data-theme="light"]{color-scheme:dark;
+  --bg:#1b1b1d;--card:#2b2b2e;--ink:#f5f5f7;--muted:#9d9da4;--line:#3b3b40;--link:#4aa8ff;--red:#ff4d4f;--bar:#1f7ae0;--green:#8bd36a;--offbar:#7cc14a;
+  --dcard:var(--card);--dfg:var(--ink);--dline:var(--line);--shadow:0 1px 0 rgba(255,255,255,.04) inset,0 2px 8px rgba(0,0,0,.28);
+  --f:-apple-system,BlinkMacSystemFont,Inter,Roboto,"Segoe UI",sans-serif}
+body{-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent}
+.in{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+/* шапка на всех вкладках одна, как в Duty Details */
+.bar,.bar.dark,body.fl .bar.dark{background:rgba(32,32,35,.96);height:46px;box-shadow:none;border-bottom:1px solid var(--line);backdrop-filter:blur(12px)}
+.bar .barin{position:relative}
+.bar:not(.dark) h1{position:absolute;left:0;right:0;text-align:center;font-size:16px;font-weight:600;margin:0;pointer-events:none}
+.bar #savestat{margin-left:auto;font-size:11px;color:var(--muted)}
+/* расписание */
+.mon{font-size:22px;font-weight:700;color:var(--ink);letter-spacing:-.3px;padding:10px 0 0}
+.utcnote{color:var(--muted);font-size:11px;letter-spacing:.6px;text-transform:uppercase}
+.loadbtn{color:var(--link);font-size:13px;font-weight:500}
+.dh{padding:14px 2px 6px;gap:7px;align-items:baseline}
+.dd{font-size:17px;font-weight:700}.dw{font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.8px}
+.dh.today .dd,.dh.today .dw{color:var(--link)}
+.dh.today::after{content:"TODAY";font-size:10px;font-weight:700;letter-spacing:.8px;background:rgba(74,168,255,.16);color:var(--link);padding:3px 9px;border-radius:20px;align-self:center}
+.card{border-radius:12px;border-right-width:6px;padding:10px 12px 10px 14px}
+.card.duty{border-right:6px solid #2e9bff}
+.card.duty.past{border-left:5px solid var(--red);border-right:6px solid #2e9bff;border-top:0;border-bottom:0}
+.card.sb{border-right-color:#2fd0c5}.card.off{border-right-color:var(--offbar);padding-block:11px}
+.card.kd{border-right-color:var(--link)}.card.kr{border-right-color:var(--red)}
+.card.blank{border-right-color:#6b6b72;padding-block:11px 20px;color:var(--muted)}
+.card.hotel{border-left:5px solid var(--red);border-right:6px solid #ff9f1a;border-top:0;border-bottom:0;margin-top:8px}
+.card.off .ot{font-size:14.5px;font-weight:700;letter-spacing:.2px}.card .sm{font-size:12px}
+.card.duty .rt{font-size:13px;font-weight:600;padding:1px 0;opacity:.72}
+.card.duty .rt:first-child{padding-bottom:6px;margin-bottom:3px;border-bottom:1px solid rgba(128,128,128,.22)}
+.card.duty .rt:last-child{padding-top:6px;margin-top:3px;border-top:1px solid rgba(128,128,128,.22)}
+.card.duty .offhit .rt{border:0;padding:1px 0;margin:0}
+.fr{grid-template-columns:48px minmax(0,1fr) 18px;min-height:32px;padding:3px 0}
+.fn{font-size:16px;font-weight:700}
+.fm{display:grid;grid-template-columns:minmax(58px,1fr) 42px 42px minmax(58px,1fr);gap:4px;font-size:16px}
+.fm>span:first-child{min-width:0}.fm>span:last-child{text-align:right}
+.fm b{text-align:center;font-weight:700;letter-spacing:.3px}
+.sbrow{font-size:15px}
+/* нижняя панель */
+.tabbar{background:rgba(32,32,35,.97);border-top:1px solid var(--line);backdrop-filter:blur(14px)}
+.tabbar button{font-weight:500;letter-spacing:.1px}
+.tabbar button.on svg{filter:drop-shadow(0 0 6px rgba(74,168,255,.45))}
+.nextduty{font-weight:700;letter-spacing:.2px;font-variant-numeric:tabular-nums;box-shadow:0 -4px 14px rgba(0,0,0,.35)}
+/* панели, кнопки, переключатели */
+.panel{border-radius:14px;padding:14px;margin-top:12px;gap:12px;box-shadow:var(--shadow)}
+.panel h2{font-size:17px;font-weight:700;letter-spacing:-.2px}
+.panel .lbl{font-size:11px;letter-spacing:.8px;text-transform:uppercase;color:var(--muted);font-weight:600}
+.panel .note{line-height:1.45}
+.btn{border-radius:11px;text-transform:none;letter-spacing:0;font-size:15px;font-weight:600;padding:12px 16px}
+.btn.dng{background:rgba(255,77,79,.16);color:#ff8587}
+.linkb{text-transform:none;letter-spacing:0;font-weight:600}
+.seg{background:#1f1f22;border:0;border-radius:11px;padding:3px;gap:3px}
+.seg button{border-radius:9px;padding:9px 6px;color:var(--muted);font-weight:500}
+.seg button+button{border-left:0}
+.seg button.on{background:#47474d;color:#fff;font-weight:600;box-shadow:0 1px 4px rgba(0,0,0,.35)}
+.chip{border-radius:20px}.chip.on{background:rgba(74,168,255,.18);color:#8cc8ff;border-color:rgba(74,168,255,.55)}
+.mn button{background:#1f1f22}
+.banner{border-radius:12px;font-size:13px}
+.bar2{grid-template-columns:62px minmax(0,1fr) 104px;font-size:13px}
+.bar2 .tr{height:8px;border-radius:8px;background:#1f1f22}
+.bar2 .fl{border-radius:8px;background:linear-gradient(90deg,#1f7ae0,#4aa8ff)}
+.bar2 .fl.w{background:var(--red)}
+.bar2>span:last-child{text-align:right;font-size:12px}
+/* Duty Details */
+body.fl,body.fl #app,body.fl main,body.fl .scr{background:var(--bg)}
+body.fl .band .in,body.fl .panel.dk{background:var(--card);border-radius:14px;box-shadow:var(--shadow)}
+body.fl .panel.dk .mfoot{background:var(--card)}
+body.fl .bc{letter-spacing:.5px}
+body.fl .bc svg{color:var(--link);fill:var(--link);filter:drop-shadow(0 0 8px rgba(74,168,255,.4))}
+body.fl .bz small,body.fl .facts3 span{color:var(--muted)}
+/* вход */
+.auth .af input{border-radius:12px;border-color:#47474d;background:#242427}
+.auth .af input:focus{border-color:var(--link);outline:none;box-shadow:0 0 0 3px rgba(74,168,255,.2)}
+.lbtn{border-radius:12px;background:#77777d}
+.alogo2 svg{fill:var(--link)}
+
+.tabbar{grid-template-columns:repeat(4,1fr)}
+/* More */
+.phero{display:flex;flex-direction:column;align-items:center;text-align:center;gap:4px;padding:22px 16px 18px;margin-top:14px;border-radius:20px;background:linear-gradient(160deg,#1d4f8c 0%,#24324a 55%,#2b2b2e 100%);box-shadow:var(--shadow)}
+.pava{width:76px;height:76px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:32px;font-weight:700;background:rgba(255,255,255,.14);border:2px solid rgba(255,255,255,.35);color:#fff;margin-bottom:6px}
+.pname{font-size:21px;font-weight:700;color:#fff;overflow-wrap:anywhere}
+.psub{font-size:13px;color:rgba(255,255,255,.7);letter-spacing:.4px}
+.ptags{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin-top:8px}
+.ptags span{font-size:11.5px;font-weight:600;padding:4px 11px;border-radius:20px;background:rgba(255,255,255,.13);color:#fff}
+.mgt{font-size:11px;font-weight:600;letter-spacing:.9px;text-transform:uppercase;color:var(--muted);margin:20px 4px 7px}
+.mgroup{background:var(--card);border-radius:16px;overflow:hidden;box-shadow:var(--shadow)}
+.mrow{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;padding:8px 14px;border:0;background:transparent;color:var(--ink);font:inherit;text-align:left}
+.mgroup>.mrow+.mrow,.urow{border-top:1px solid var(--line)}
+.mic{width:30px;height:30px;flex:none;border-radius:9px;background:rgba(74,168,255,.16);display:flex;align-items:center;justify-content:center}
+.mic svg{width:18px;height:18px;fill:none;stroke:var(--link);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.ml{flex:1;min-width:0;font-size:15px}
+.mv{font-size:13.5px;color:var(--muted);text-align:right}
+.chev{display:inline-block;font-style:normal;font-size:20px;margin-left:4px;vertical-align:-2px}
+.chev.op{transform:rotate(90deg)}
+.urow{display:flex;align-items:center;gap:11px;padding:10px 14px}
+.uava{width:34px;height:34px;flex:none;border-radius:50%;background:#47474d;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px}
+.uinfo{flex:1;min-width:0;display:flex;flex-direction:column}.uinfo b{font-size:14.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.uinfo small{font-size:12px;color:var(--muted)}
+.uact{display:flex;gap:10px}.uact .linkb{font-size:13px;padding:4px 0}.uact .red{color:#ff8587}
+.aform{display:flex;flex-direction:column;gap:8px;padding:12px 14px;border-top:1px solid var(--line)}
+.aform .mgt{margin:0 0 2px}.aform .ain{margin:0}
+.mlogout{display:block;width:100%;margin-top:22px;min-height:50px;border:0;border-radius:16px;background:var(--card);color:#ff6b6d;font:600 16px var(--f)}
+.mdel{display:block;margin:10px auto 0;border:0;background:transparent;color:var(--muted);font:500 12.5px var(--f);text-decoration:underline;padding:8px}
+.mfootnote{font-size:11.5px;line-height:1.5;color:var(--muted);text-align:center;margin:8px 8px 0}
+.aform input.ain{border:1px solid var(--line);border-radius:10px;background:rgba(0,0,0,.18);padding:0 12px;height:44px}
+
+/* Routes */
+.rhead{display:flex;flex-direction:column;gap:10px;margin-top:14px}
+.rsearch{display:flex;align-items:center;gap:10px;height:48px;padding:0 14px;border-radius:14px;background:var(--card);border:1px solid var(--line)}
+.rsearch:focus-within{border-color:var(--link);box-shadow:0 0 0 3px rgba(74,168,255,.2)}
+.rsearch svg{width:20px;height:20px;flex:none;fill:none;stroke:var(--muted);stroke-width:2;stroke-linecap:round}
+.rsearch input,.rsearch input:focus,.rsearch input:focus-visible{flex:1;min-width:0;height:100%;border:0;outline:none;background:transparent;box-shadow:none;padding:0;margin:0;font:500 16px var(--f);color:var(--ink)}
+.rcount{font-size:11px;font-weight:600;letter-spacing:.9px;text-transform:uppercase;color:var(--muted);margin:18px 4px 8px}
+.rempty{color:var(--muted);text-align:center;padding:30px 20px;font-size:14px}
+.rcard{background:var(--card);border-radius:16px;padding:12px 14px;margin-bottom:10px;box-shadow:var(--shadow)}
+.rtop{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted)}
+.rno{font-size:12.5px;color:#8cc8ff;background:rgba(74,168,255,.16);padding:3px 9px;border-radius:8px}
+.rac{margin-left:auto}
+.rway{display:grid;grid-template-columns:minmax(0,1fr) minmax(90px,1.2fr) minmax(0,1fr);gap:8px;align-items:center;margin-top:10px}
+.rap{display:flex;flex-direction:column;min-width:0}.rap.r{text-align:right}
+.rap b{font-size:24px;font-weight:800;letter-spacing:.5px;line-height:1.1}
+.rap span{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rmid{text-align:center;font-size:11.5px;color:var(--muted)}
+.rline{position:relative;height:18px;display:flex;align-items:center;justify-content:center}
+.rline::before{content:"";position:absolute;left:0;right:0;top:50%;border-top:1.5px dashed #55555d}
+.rline svg{position:relative;width:18px;height:18px;fill:var(--link);transform:rotate(90deg);background:var(--card);padding:0 5px;box-sizing:content-box}
+.rtimes{display:flex;justify-content:space-between;font-size:15px;font-weight:700;margin-top:6px}
+.rtimes sup{font-size:.6em;margin-left:1px}
+.rdays{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+.rdays i{font-style:normal;text-align:center;font-size:11px;padding:3px 0;border-radius:6px;color:#66666e}
+.rdays i.on{background:rgba(74,168,255,.16);color:#8cc8ff;font-weight:700}
+
+/* Планирование */
+.rqf{border-top:0}
+.rqf textarea{width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:12px;background:rgba(0,0,0,.18);color:var(--ink);padding:10px 12px;font:400 15px/1.45 var(--f);resize:vertical;min-height:96px}
+.rqf textarea:focus{outline:none;border-color:var(--link);box-shadow:0 0 0 3px rgba(74,168,255,.2)}
+.rq{background:var(--card);border-radius:16px;padding:12px 14px;margin-top:10px;box-shadow:var(--shadow)}
+.rqh{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13.5px}
+.rqs{font-size:11px;font-weight:700;padding:3px 9px;border-radius:20px;background:rgba(255,170,40,.16);color:#ffc267}
+.rqs.ok{background:rgba(124,193,74,.18);color:#a6e07c}
+.rqt{font-size:13px;color:var(--muted);margin:8px 0;overflow-wrap:anywhere}
+.rq .ptags{justify-content:flex-start;margin-top:0}
+.rqr{font-size:13px;margin:8px 0 4px}
+.rq .linkb{font-size:12.5px;padding:4px 0}.rq .red{color:#ff8587}
+
+/* обозначения */
+.gback{font-size:15px;padding:12px 4px 0}
+.grow{display:flex;gap:12px;padding:10px 14px;align-items:flex-start}
+.grow+.grow{border-top:1px solid var(--line)}
+.gcode{flex:none;width:52px;text-align:center;font-size:13px;font-weight:700;line-height:1.5;padding:3px 0;border-radius:8px}
+.gc-d{background:rgba(74,168,255,.16);color:#8cc8ff}.gc-o{background:rgba(124,193,74,.18);color:#a6e07c}.gc-r{background:rgba(255,77,79,.16);color:#ff9a9c}
+.gtx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.gtx b{font-size:12.5px;letter-spacing:.3px}
+.gtx small{font-size:13px;line-height:1.4;color:var(--muted)}
+.utcnote.nopub{padding:14px 0 4px}
+
+/* карта мира в Duty Details */
+.wmap{display:block;width:100%;height:auto}
+.wmap .grd{fill:none;stroke:rgba(140,190,255,.12);stroke-width:.6}
+.wmap .ctry{fill:url(#wland);stroke:#9fd8bd;stroke-opacity:.45;stroke-width:.6;stroke-linejoin:round}
+.wmap text{font-family:var(--f);text-anchor:middle}
+.wmap .ncd{fill:#dfeaf5;opacity:.75}
+.wmap .nct{fill:#dfeaf5;opacity:.75;font-size:7.5px;paint-order:stroke;stroke:#0b2038;stroke-width:2px}
+.wmap .rglow{fill:none;stroke:#ffb020;stroke-opacity:.28;stroke-width:7;stroke-linecap:round}
+.wmap .rline2{fill:none;stroke:#ffc233;stroke-width:2;stroke-linecap:round;stroke-dasharray:6 4}
+.wmap .jet{fill:#fff;stroke:#0b2038;stroke-width:1.2}
+.wmap .halo{fill:#ff5a4e;opacity:.28}
+.wmap .apt{fill:#ff5a4e;stroke:#fff;stroke-width:1.6}
+.wmap .tag{fill:rgba(12,22,40,.88);stroke:rgba(255,255,255,.22);stroke-width:.6}
+.wmap .tgt{fill:#fff;font-size:9.5px;font-weight:700}
+.wmap .attr{fill:#fff;opacity:.4;font-size:6px;text-anchor:end}
+
+/* ===== v67: вид как на образце ===== */
+:root,:root[data-theme="dark"],:root[data-theme="light"]{--bg:#262626;--card:#363636;--ink:#fff;--green:#8bc34a;--offbar:#8bc34a}
+.mon{color:#808080}
+.dh{padding:13px 2px 7px;gap:10px}
+.dd{font-size:17px;font-weight:700}.dw{font-size:17px;color:#fff;text-transform:none;letter-spacing:0}
+.dh.today::after{content:none}
+.card{border-radius:5px;border-right:10px solid var(--link);padding:8px 8px 8px 16px}
+.card.duty,.card.duty.past{border:0;border-right:10px solid #2196f3;opacity:1}
+.card.hotel{border:0;border-right:10px solid #ff9800;margin-top:12px}
+.card.sb,.card.duty.sb{border-right-color:#06bcd4}
+.card.off{border-right-color:#8bc34a;padding-block:10px 12px}
+.card.blank{border-right-color:#888;padding-block:9px 26px;color:#fff}
+.card.off .ot{font-size:17px;font-weight:400;letter-spacing:0;margin-bottom:2px}
+.card.blank .ot{color:#fff;margin:0}
+.card .sm{font-size:14px;color:#fff}
+.card.duty .rt,.card.duty .rt:first-child,.card.duty .rt:last-child,.card.duty .offhit .rt{font-size:16px;font-weight:700;opacity:1;border:0;margin:0;padding:1px 0}
+.card.duty .fn{color:#2196f3;font-size:16px;font-weight:400}
+.fr{display:flex;align-items:baseline;gap:8px}
+.fm{display:grid;grid-template-columns:54px 38px 38px auto;gap:5px;font-size:16px;justify-content:start;text-align:left}
+.fm>span:last-child{text-align:left}
+.fm b{text-align:left;letter-spacing:0}
+.fr .fn{min-width:44px;text-align:left}
+.card.duty .fm,.card.duty:not(.past) .fm{color:#fff}
+.sbrow{font-size:16px}.card.sb .fn,.sbrow .cd{color:#06bcd4;font-weight:400}
+.ht{font-size:17px;font-weight:400;color:#ff9800}
+.card.hotel .sm,.card.hotel .rest{color:#fff;font-size:14px}
+/* ===== v68: один стиль карточек на всех экранах ===== */
+:root,:root[data-theme="dark"],:root[data-theme="light"]{--line:#474747;--muted:#9a9a9a;--link:#2196f3;--green:#8bc34a;--shadow:0 1px 3px rgba(0,0,0,.25)}
+body.fl,body.fl #app,body.fl main,body.fl .scr,.bar,.bar.dark,.tabbar{background:#262626}
+.bar{box-shadow:none}
+body.fl .band .in,body.fl .panel.dk,body.fl .panel.dk .mfoot,.panel{background:#363636}
+.panel,.mgroup,.rcard,.rq,.banner,.hint,.phero,body.fl .band .in,body.fl .panel.dk{border-radius:5px;border:0;border-right:10px solid #2196f3;box-shadow:var(--shadow)}
+body.fl .panel.dk.nopad{overflow:hidden}
+.mgroup{border-right-color:#888}
+.rq,.banner{border-right-color:#888}
+.phero{background:#363636}
+.pava{background:#262626;border-color:#2196f3}
+.ptags span{background:#262626;border-radius:5px}
+.mgt,.rcount{font-size:17px;font-weight:700;text-transform:none;letter-spacing:0;color:#808080;margin:18px 2px 7px}
+.mlogout,.rsearch,.rsearch+.seg,.seg,.seg button,.btn,.ain,.af input,.rqf textarea,.rtop b,.days span,.mrow .mic,.toast{border-radius:5px}
+.rsearch{background:#363636;border:0}
+.afoot{position:static;margin-top:18px}
+/* v71: пропорции образца: шрифт 17, строка 26 */
+.mon{font-size:19px;padding:10px 0 0;letter-spacing:0}
+.dh{padding:12px 2px 5px;gap:11px;line-height:22px}
+.dd,.dw{font-size:17px}
+.card{padding:4px 10px 4px 12px}
+.card .fr{display:flex;align-items:baseline;gap:14px;padding:0;margin:0;min-height:0;line-height:26px}
+.card.duty .rt,.card.duty .rt:first-child,.card.duty .rt:last-child,.card.duty .offhit .rt{font-size:17px;line-height:26px;padding:0}
+.card .fr .fn,.card.duty .fn{font-size:17px;min-width:44px;line-height:26px}
+.card .fm{grid-template-columns:50px 42px 42px auto;gap:4px;font-size:17px;line-height:26px}
+.card .sbrow{font-size:17px;line-height:26px;padding:2px 0}
+.card.off{padding-block:9px 10px}.card.off .ot{font-size:17px;line-height:24px;margin:0 0 2px}
+.card .sm{font-size:14.5px;line-height:22px}
+.card.blank{padding-block:8px 26px}.card.blank .ot{font-size:17px;line-height:24px}
+.card.hotel{padding-block:7px;margin-top:8px}.card .ht{font-size:17px;line-height:24px}
+.card .rest{font-size:14.5px;line-height:22px}
+.card sup{line-height:0}
+/* ===== v74: общее оформление. Карточки расписания как на образце ===== */
+.panel,.mgroup,.rcard,.rq,.banner,.hint,.phero,body.fl .band .in,body.fl .panel.dk{border-right:0;border-radius:10px;box-shadow:none}
+/* шапка и нижнее меню */
+.bar,.bar.dark,body.fl .bar.dark{height:50px;border-bottom:1px solid #353535;backdrop-filter:none}
+.bar:not(.dark) h1{font-size:17px;font-weight:700}
+.tabbar{border-top:1px solid #353535}
+.tabbar button{gap:2px;font-size:11px;color:#8a8a8a}
+.tabbar button svg{box-sizing:content-box;padding:3px 16px;border-radius:14px;width:22px;height:22px;transition:background .15s}
+.tabbar button.on{color:#2196f3}
+.tabbar button.on svg{background:rgba(33,150,243,.18);filter:none}
+#toast{bottom:calc(var(--tab) + 44px + env(safe-area-inset-bottom,0px));background:#f2f2f2;color:#1c1c1c;border-radius:22px;padding:10px 20px;font-weight:600;box-shadow:0 6px 20px rgba(0,0,0,.45);white-space:nowrap}
+/* Duty Details */
+body.fl .band .in{padding-block:14px 16px}
+body.fl .bt{color:#9a9a9a;font-size:14px}
+body.fl .bt b{color:#2196f3;font-size:17px;margin-left:2px}
+body.fl .bc{font-size:36px;font-weight:700;margin-top:12px;align-items:flex-start;letter-spacing:0}
+body.fl .bc span{display:flex;flex-direction:column;align-items:center;min-width:96px;line-height:1.1}
+body.fl .bc small{font-size:12.5px;font-weight:400;color:#9a9a9a;margin-top:2px;white-space:nowrap}
+body.fl .bc svg{margin-top:6px;filter:none;transform:rotate(90deg)}
+body.fl .brt{margin:12px auto 0;display:table;background:#262626;border-radius:20px;padding:5px 14px;font-size:14px}
+body.fl .bz{margin-top:14px;padding-top:12px;border-top:1px solid #474747;font-size:20px;font-weight:700}
+body.fl .bz small{display:block;font-weight:400;font-size:12.5px;margin-top:1px}
+body.fl .bz>div:last-child{text-align:right}
+body.fl .facts3{gap:0}
+body.fl .facts3>div{padding:8px 0;text-align:center}
+body.fl .facts3>div:nth-child(n+4){border-top:1px solid #474747}
+body.fl .facts3>div:nth-child(3n+2){border-inline:1px solid #474747}
+body.fl .facts3 span{font-size:12px;text-transform:uppercase;letter-spacing:.6px}
+body.fl .facts3 b{font-size:18px}
+.legs{display:flex;gap:8px;flex-wrap:wrap}
+.leg{border:0;border-radius:20px;background:#363636;font-size:13px;padding:8px 14px}
+.leg.on{background:#2196f3;color:#fff}
+/* Routes */
+.rsearch{height:44px;border-radius:12px}
+.seg{border-radius:12px;background:#363636;border:0;padding:3px}
+.seg button{border-radius:9px}
+.seg button.on{background:#2196f3;color:#fff}
+.rcount{font-size:13px;font-weight:600;margin:14px 2px 8px}
+.rcard{padding:12px 14px;margin-bottom:8px}
+.rtop .rno{background:none;padding:0;color:#2196f3;font-size:16px}
+.rap b{font-size:22px}
+.rmid span{display:block;line-height:14px}.rline{margin-top:5px}
+.rdays{gap:4px;margin-top:8px;padding-top:8px}
+.days i,.rdays i{background:none;border-radius:6px}
+.rdays i.on{background:rgba(33,150,243,.18);color:#64b5f6}
+/* More */
+.phero{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:14px;row-gap:2px;align-items:center;text-align:left;padding:16px;margin-top:14px}
+.phero .pava{grid-row:1/4;width:62px;height:62px;font-size:26px;border:0;background:#2196f3;color:#fff}
+.phero .pname{font-size:19px;font-weight:700}
+.phero .ptags{justify-content:flex-start;margin-top:5px}
+.mgt{font-size:13px;font-weight:600;color:#8a8a8a;text-transform:uppercase;letter-spacing:.8px;margin:20px 4px 7px}
+.mrow .mic{border-radius:9px;background:rgba(33,150,243,.16)}
+.rqf textarea{background:#2b2b2b;border:0;border-radius:10px}
+.btn{border-radius:10px;min-height:46px}
+.mlogout{border-radius:10px}
+/* вход */
+.ain,.af input{background:#363636;border:1px solid #363636;border-radius:12px;height:50px}
+.ain:focus,.af input:focus{border-color:#2196f3;outline:none}
+.lbtn,.lbtn.on{border-radius:12px;background:#2196f3;width:100%}
+.lbtn.on:active{background:#1976d2}
+.seg button.on[data-act=authbase]{background:#2196f3}
+/* ===== v77: Duty Details и More по образцу ===== */
+body.fl .bar,body.fl .bar.dark{background:#363636;border-bottom:1px solid #4a4a4a}
+body.fl .band .in{background:#363636;border-radius:0;margin:0;max-width:none;padding:10px 14px 16px}
+body.fl .band{padding:0;margin:0}
+body.fl .bt{color:#fff;font-size:20px;text-align:center;margin:0}
+body.fl .bt b{color:#fff;font-size:20px;margin:0}
+body.fl .bc{font-size:24px;margin-top:14px;padding:0 28px;align-items:center}
+body.fl .bc span{display:block;min-width:0}
+body.fl .bc small{display:none}
+body.fl .bc svg{width:38px;height:38px;margin:0;fill:#fff;color:#fff}
+body.fl .brt{display:block;background:none;padding:0;margin:2px 0 0;text-align:center;font-size:16px;font-weight:700}
+body.fl .bz{border:0;padding:0;margin-top:2px;font-size:19px;display:flex;justify-content:space-between;align-items:flex-start}
+body.fl .bz small{display:inline;font-size:16px;color:#fff;font-weight:400}
+body.fl .bz>div:last-child{margin-top:28px}
+body.fl main .in,body.fl #app>.in{padding-inline:6px}
+body.fl .panel.dk{border-radius:5px;margin-top:6px;background:#363636}
+body.fl .facts3{gap:6px 0;padding:0}
+body.fl .facts3>div{border:0!important;padding:0;text-align:left}
+body.fl .facts3>div.fc{text-align:center;padding-top:14px}
+body.fl .facts3>div.fr2{text-align:right;padding-top:30px}
+body.fl .facts3>div:nth-child(n+4).fc,body.fl .facts3>div:nth-child(n+4).fr2{margin-top:-8px}
+body.fl .facts3 span{font-size:15px;text-transform:none;letter-spacing:0;color:#e4e4e4}
+body.fl .facts3 b{font-size:16px}
+body.fl .panel.dk.nopad{padding:5px 5px 0;background:#363636}
+body.fl .panel.dk .mfoot{background:#363636;padding:9px 10px 10px}
+body.fl .panel.dk .mfoot span:last-child{margin-top:18px}
+.wmap .sea{fill:#1f3c86}
+.wmap .ctry{fill:#45c4ae;stroke:#8fe3cf;stroke-width:.35;stroke-opacity:.6}
+.wmap .ct{fill:#fff;opacity:.85;font-size:7px;font-weight:600;letter-spacing:2.6px}
+.wmap .rline2{stroke:#d8262c;stroke-width:1.8;stroke-dasharray:none}
+.wmap .stem{stroke:#f4f4f4;stroke-width:1.4;fill:none}
+.wmap .apt{fill:#e8453c;stroke:#b3261e;stroke-width:.6}
+.wmap .shine{fill:#fff;opacity:.85}
+.dots{display:flex;justify-content:center;gap:2px;padding:6px 0}
+.dot{width:24px;height:24px;border:0;background:transparent;display:flex;align-items:center;justify-content:center;padding:0}
+.dot::before{content:"";width:8px;height:8px;border-radius:50%;background:#fff}
+.dot.on::before{background:#e8453c}
+.burger{width:22px;height:14px;margin-left:4px;border-top:2px solid #fff;border-bottom:2px solid #fff;position:relative}
+.burger::after{content:"";position:absolute;left:0;right:0;top:4px;border-top:2px solid #fff}
+.mlist{padding-top:4px}
+.mhd{font-size:14px;font-weight:600;color:#cfcfcf;padding:14px 4px 6px}
+.mit{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;min-height:42px;padding:6px 4px 6px 14px;border:0;background:transparent;color:#fff;font:600 15px var(--f);text-align:left}
+.mit:active{background:#363636}
+.mit i{flex:none;width:21px;height:21px;border-radius:50%;background:#fff;position:relative}
+.mit i::after{content:"";position:absolute;left:6px;top:7px;width:6px;height:6px;border-top:2px solid #262626;border-right:2px solid #262626;transform:rotate(45deg)}
+.sheet{background:#363636;border-radius:5px;margin-top:10px;padding:2px 12px}
+.srow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 0;border-top:1px solid #454545}
+.srow:first-child{border-top:0}
+.srow>div{min-width:0;display:flex;flex-direction:column}
+.srow b{font-size:14.5px;font-weight:600}.srow small{font-size:12.5px;color:#a8a8a8}
+.srow>span{font-size:14px;text-align:right;white-space:nowrap}
+.btn.wide{width:100%;margin-top:12px}
+</style>
+
+<header class="bar"><div class="in barin" id="bar"></div></header>
+<main id="app"></main>
+<div id="nd"></div>
+<nav class="tabbar" id="tabs" aria-label="Sections">
+  <button data-act="tab" data-v="sched"><svg viewBox="0 0 24 24"><path d="M19 4h-1V2h-2v2H8V2H6v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm0 16H5V9h14zM7 11h2v2H7zm4 0h2v2h-2zm4 0h2v2h-2zM7 15h2v2H7zm4 0h2v2h-2z"/></svg>My Schedule</button>
+  <button data-act="tab" data-v="flight"><svg viewBox="0 0 24 24"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg>Flight</button>
+  <button data-act="tab" data-v="routes"><svg viewBox="0 0 24 24"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg>Routes</button>
+  <button data-act="tab" data-v="more"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>More</button>
+</nav>
+<div id="toast" hidden></div>
+
+<script src="https://cdn.jsdelivr.net/npm/datamaps@0.5.9/dist/datamaps.world.min.js" async onload="window.__mapReady&amp;&amp;window.__mapReady()"></script>
+<script>
+(function(){
+'use strict';
+var $=function(s){return document.querySelector(s)};
+var esc=function(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})};
+var MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
+var MON_G=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+var WD_S=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+
+/* ---------- справочник ---------- */
+var AP={};
+[['DME','UUDD','Moscow','Domodedovo',55.4088,37.9063,1],['OVB','UNNT','Novosibirsk','Tolmachevo',55.0126,82.6507,1],
+['LED','ULLI','St Petersburg','Pulkovo',59.8003,30.2625,1],['AER','URSS','Sochi','Adler',43.4499,39.9566,1],
+['KRR','URKK','Krasnodar','Pashkovsky',45.0347,39.1705,1],['MRV','URMM','Mineralnye Vody','',44.2251,43.0819,1],
+['KGD','UMKK','Kaliningrad','Khrabrovo',54.8900,20.5926,1],['SVX','USSS','Yekaterinburg','Koltsovo',56.7431,60.8027,1],
+['KZN','UWKD','Kazan','',55.6062,49.2787,1],['UFA','UWUU','Ufa','',54.5575,55.8744,1],
+['TJM','USTR','Tyumen','Roshchino',57.1896,65.3243,1],['IKT','UIII','Irkutsk','',52.2680,104.3889,1],
+['KJA','UNKL','Krasnoyarsk','Yemelyanovo',56.1729,92.4933,1],['UUD','UIUU','Ulan-Ude','Baikal',51.8078,107.4380,1],
+['HTA','UIAA','Chita','Kadala',52.0263,113.3058,1],['YKS','UEEE','Yakutsk','',62.0933,129.7706,1],
+['OMS','UNOO','Omsk','Tsentralny',54.9670,73.3105,1],['VVO','UHWW','Vladivostok','Knevichi',43.3990,132.1480,1],
+['KHV','UHHH','Khabarovsk','Novy',48.5280,135.1883,1],['TOF','UNTT','Tomsk','Bogashevo',56.3803,85.2082,1],
+['BAX','UNBB','Barnaul','Zapadnaya Sibir',53.3638,83.5385,1],['KEJ','UNEE','Kemerovo','Leonov',55.2701,86.1072,1],
+['SGC','USRR','Surgut','',61.3437,73.4018,1],['NJC','USNN','Nizhnevartovsk','',60.9493,76.4836,1],
+['EVN','UDYZ','Yerevan','Zvartnots',40.1473,44.3959,0],['TAS','UZTT','Tashkent','Islam Karimov',41.2579,69.2812,0],
+['DYU','UTDD','Dushanbe','',38.5433,68.8250,0],['FRU','UCFM','Bishkek','Manas',43.0613,74.4776,0],
+['ALA','UAAA','Almaty','',43.3521,77.0405,0],['ASB','UTAA','Ashgabat','',37.9868,58.3610,0],
+['AYT','LTAI','Antalya','',36.8987,30.8005,0],['SHJ','OMSJ','Sharjah','',25.3286,55.5172,0],
+['HRG','HEGN','Hurghada','',27.1783,33.7994,0],['SSH','HESH','Sharm El Sheikh','',27.9773,34.3950,0],
+['VOG','UWGG','Volgograd','Gumrak',48.7825,44.3455,1],['ABA','UNAA','Abakan','',53.7400,91.3850,1],['KYZ','UNKY','Kyzyl','',51.6694,94.4006,1],
+['NER','UELL','Neryungri','Chulman',56.9139,124.9139,1],['PKX','ZBAD','Beijing','Daxing',39.5098,116.4105,0],['CMB','VCBI','Colombo','Bandaranaike',7.1808,79.8841,0],
+['IST','LTFM','Istanbul','',41.2753,28.7519,0],
+['NUX','USMU','Novy Urengoy','',66.0694,76.5203,1],['NOZ','UNWW','Novokuznetsk','Spichenkovo',53.8114,86.8772,1],['NSK','UOOO','Norilsk','Alykel',69.3111,87.3322,1],['DXB','OMDB','Dubai','',25.2528,55.3644,0],
+['UUS','UHSS','Yuzhno-Sakhalinsk','Khomutovo',46.8886,142.7175,1],['GYD','UBBB','Baku','Heydar Aliyev',40.4675,50.0467,0],['SKD','UZSS','Samarkand','',39.7005,66.9838,0],['MLE','VRMM','Male','Velana',4.1918,73.5291,0],
+['XIY','ZLXY',"Xi'an",'Xianyang',34.4471,108.7516,0],['BQS','UHBB','Blagoveshchensk','Ignatyevo',50.4254,127.4122,1],['GDX','UHMM','Magadan','Sokol',59.9109,150.7200,1],
+['FEG','UZFF','Fergana','',40.3588,71.7450,0],['RGK','UNBG','Gorno-Altaysk','',51.9667,85.8333,1],
+['AZN','UZFA','Andijan','',40.7277,72.2940,0],['LBD','UTDL','Khujand','',40.2154,69.6947,0]
+].forEach(function(a){AP[a[0]]={icao:a[1],city:a[2],name:a[3],lat:a[4],lon:a[5],ru:a[6]}});
+/* русские названия городов нужны планированию, чтобы понимать заявки по-русски */
+var RUCITY={'DME':'Москва','OVB':'Новосибирск','LED':'Санкт-Петербург','AER':'Сочи','KRR':'Краснодар','MRV':'Минеральные Воды','KGD':'Калининград','SVX':'Екатеринбург','KZN':'Казань','UFA':'Уфа','TJM':'Тюмень','IKT':'Иркутск','KJA':'Красноярск','UUD':'Улан-Удэ','HTA':'Чита','YKS':'Якутск','OMS':'Омск','VVO':'Владивосток','KHV':'Хабаровск','TOF':'Томск','BAX':'Барнаул','KEJ':'Кемерово','SGC':'Сургут','NJC':'Нижневартовск','EVN':'Ереван','TAS':'Ташкент','DYU':'Душанбе','FRU':'Бишкек','ALA':'Алматы','ASB':'Ашхабад','AYT':'Анталья','SHJ':'Шарджа','HRG':'Хургада','SSH':'Шарм-эш-Шейх','VOG':'Волгоград','ABA':'Абакан','KYZ':'Кызыл','NER':'Нерюнгри','PKX':'Пекин','CMB':'Коломбо','IST':'Стамбул','NUX':'Новый Уренгой','NOZ':'Новокузнецк','NSK':'Норильск','DXB':'Дубай','UUS':'Южно-Сахалинск','GYD':'Баку','SKD':'Самарканд','MLE':'Мале','XIY':'Сиань','BQS':'Благовещенск','GDX':'Магадан','FEG':'Фергана','RGK':'Горно-Алтайск','AZN':'Андижан','LBD':'Худжанд'};
+var TZ={DME:3,OVB:7,LED:3,AER:3,KRR:3,MRV:3,KGD:2,SVX:5,KZN:3,UFA:5,TJM:5,IKT:8,KJA:7,UUD:8,HTA:9,YKS:9,OMS:6,VVO:10,KHV:10,TOF:7,BAX:7,KEJ:7,SGC:5,NJC:5,EVN:4,TAS:5,DYU:5,FRU:6,ALA:5,ASB:5,AYT:3,SHJ:4,HRG:2,SSH:2,VOG:3,ABA:7,KYZ:7,NER:9,PKX:8,CMB:5.5,IST:3,GYD:4,SKD:5,MLE:5,XIY:8,BQS:9,GDX:11,FEG:5,RGK:7,AZN:5,LBD:5,UUS:11,NUX:5,NOZ:7,NSK:7,DXB:4};
+var NET={
+ DME:['LED','AER','KRR','MRV','KGD','SVX','KZN','UFA','OVB','TJM','IKT','KJA','UUD','HTA','YKS','OMS','VVO','KHV','EVN','TAS','DYU','FRU','ALA','AYT','SHJ','HRG','SSH','VOG','ABA','KYZ'],
+ OVB:['DME','LED','AER','KRR','MRV','SVX','UFA','KJA','IKT','UUD','HTA','YKS','VVO','KHV','OMS','TJM','TOF','BAX','KEJ','SGC','NJC','TAS','DYU','FRU','ALA','ASB','AYT','SHJ','EVN','NER','CMB','PKX','IST','AZN','LBD']
+};
+var HUB={DME:{h:[4,11]},OVB:{h:[1,8]}};
+var TYPES={A319:6500,A320:6100,A320neo:6300,A321:5900,A321neo:7000};
+var TYPE_LIST=Object.keys(TYPES);
+
+function dist(a,b){var A=AP[a],B=AP[b],r=Math.PI/180,dp=(B.lat-A.lat)*r,dl=(B.lon-A.lon)*r;
+  var x=Math.pow(Math.sin(dp/2),2)+Math.cos(A.lat*r)*Math.cos(B.lat*r)*Math.pow(Math.sin(dl/2),2);
+  return Math.round(2*6371*Math.asin(Math.sqrt(x)))}
+function block(d){return Math.round((40+d/12.5)/5)*5}
+/* загрузка рейса придумывается, но для одного рейса всегда одинаковая */
+function paxFor(cfg,f){
+  var j=+(/J(\d+)/.exec(cfg)||[0,0])[1],y=+(/Y(\d+)/.exec(cfg)||[0,0])[1];
+  var k=f.dep+f.no+f.from,lf=68+h32('lf'+k)%31,all=Math.round((j+y)*lf/100);
+  var pj=Math.min(j,Math.round(j*(h32('j'+k)%101)/100)),py=Math.min(y,all-pj);
+  pj=all-py;
+  return {txt:'Y'+py+(j?'-C'+pj:''),lf:Math.round(all/(j+y)*100)};
+}
+function h32(s){var h=2166136261;for(var i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return h>>>0}
+function fno(a,b){var n=1000+(h32([a,b].sort().join('-'))%4000)*2;return 'S7 '+(a<b?n:n+1)}
+/* Рейсы из расписания на 20.12.2026: [номер, откуда, куда, вылет UTC, прилёт UTC, типы, 1 = сверено по Flightradar24, даты вылета (числа декабря, 21 = пн), 1 = вылет по UTC в предыдущие сутки].
+   Пустые даты: каждый день. Если время прилёта сильно расходится с расстоянием, берётся расчётный блок. Номера на 4 не используются. */
+var RAW=[
+ [1213,'DME','KGD','08:30','11:25','A320',1],[1214,'KGD','DME','12:15','15:05','A320',1],[2512,'OVB','DME','04:05','08:35','A320/A321',1,'21,22,25'],[5005,'OVB','LED','07:25','12:20','A321',1],
+ [2502,'OVB','DME','00:25','04:55','A321',0,'21-27'],[2504,'OVB','DME','01:30','06:00','A321',0,'21-27'],[2508,'OVB','DME','05:10','09:40','A321',0,'21,27'],
+ [2510,'OVB','DME','07:30','12:00','A321',0,'21-27'],[2514,'OVB','DME','13:35','18:05','A320',0,'21,23'],
+ [2505,'DME','OVB','08:15','12:25','A320/A321',0,'21-27'],[2501,'DME','OVB','09:35','13:45','A320/A321',0,'21,22,25,26'],[2507,'DME','OVB','10:40','14:50','A321',0,'21,23-25,27'],
+ [2509,'DME','OVB','17:15','21:25','A321',0,'21-27'],[2503,'DME','OVB','18:50','23:00','A320/A321',0,'21-27'],[2513,'DME','OVB','20:00','00:10','A321',0,'21-24,26,27'],
+ [5003,'OVB','LED','04:25','09:20','A321',0,'21-25'],[5004,'LED','OVB','10:30','14:55','A321',0,'21-25'],[5006,'LED','OVB','13:30','17:55','A321',0,'21-25'],
+ [5239,'OVB','KHV','12:50','17:50','A320/A321',0,'21'],[5237,'OVB','KHV','16:35','21:35','A320/A321',0,'21-27'],
+ [5240,'KHV','OVB','20:45','02:15','A320/A321',0,'21,23,25',1],[5238,'KHV','OVB','22:55','04:25','A320/A321',0,'21-27',1],
+ [5255,'OVB','UUD','17:15','19:45','A320/A321',0,'21-23,25-27',1],[5256,'UUD','OVB','20:45','23:40','A320/A321',0,'21-23,25-27',1],
+ [5211,'OVB','BQS','16:50','21:15','A320/A321',0,'21-27'],[5213,'OVB','BQS','19:25','23:50','A320/A321',0,'22,24,25,27',1],
+ [5212,'BQS','OVB','22:25','03:15','A320/A321',0,'21-27',1],[5214,'BQS','OVB','00:55','05:45','A320/A321',0,'22,24,25,27'],
+ [5219,'OVB','GDX','16:15','21:50','A320/A321',0,'21-27'],[5220,'GDX','OVB','23:10','04:50','A320/A321',0,'21-27',1],
+ [5561,'OVB','FEG','07:15','10:25','A320/A321',0,'26'],
+ [2565,'DME','OMS','18:55','22:20','A320',0,'21-27'],[3033,'DME','UUD','18:55','00:55','A320',0,'21-27'],[3019,'DME','IKT','17:00','22:55','A319/A320',0,'21,25,27'],
+ [2600,'KYZ','DME','00:20','05:45','A319',0,'22,24,27'],[2630,'RGK','DME','01:20','06:15','A319/A320',0,'21,24,26'],[2593,'DME','ABA','18:30','22:10','A319',0,'22,25,27'],
+ [5579,'OVB','GYD','05:30','10:05','A320/A321',0,'22,24,26'],[5580,'GYD','OVB','11:15','15:20','A320/A321',0,'22,24,26'],
+ [5569,'OVB','SKD','06:20','09:55','A320/A321',0,'24,27'],[5570,'SKD','OVB','11:15','14:30','A320/A321',0,'24,27'],
+ [5805,'OVB','MLE','21:25','08:00','A320/A321',0,'21,25',1],[5806,'MLE','OVB','09:10','19:20','A320/A321',0,'21,25'],
+ [5727,'OVB','XIY','16:15','20:55','A320/A321',0,'22,26'],[5728,'XIY','OVB','21:55','03:05','A320/A321',0,'23,27',1],
+ [5809,'OVB','CMB','22:00','08:10','A320',0,'24,27',1],[5810,'CMB','OVB','09:20','19:15','A320/A321',0,'24,27'],
+ [2041,'DME','AER','06:15','10:05','A320'],[1135,'DME','UFA','08:00','10:10','A320'],[2143,'DME','VOG','08:05','10:00','A320'],
+ [2566,'OMS','DME','00:25','04:00','A320'],[3022,'IKT','DME','03:40','10:10','A319'],[3032,'UUD','DME','23:00','05:45','A320'],[3034,'UUD','DME','02:05','08:50','A320'],
+ [5282,'KHV','OVB','00:55','06:25','A320'],[5245,'OVB','NER','17:40','21:35','A321'],[5246,'NER','OVB','23:15','03:15','A321'],[5565,'OVB','TAS','06:15','09:30','A321'],
+ [5723,'OVB','PKX','16:30','21:00','A321'],[5725,'OVB','PKX','19:10','23:35','A321'],[5872,'IST','OVB','06:15','12:15','A321'],[3740,'AYT','DME','13:25','18:15','A319'],
+ [2042,'AER','DME','11:05','14:35','A320'],[2571,'DME','NUX','22:40','02:15','A320',0,'',1],[2572,'NUX','DME','03:20','07:15','A320'],
+ [3021,'DME','IKT','09:05','15:00','A320'],[3017,'DME','IKT','18:15','00:10','A320'],[2594,'ABA','DME','00:15','05:25','A319',0,'21,23,26'],
+ [2601,'DME','BAX','19:45','23:50','A319/A320',0,'21,23,25,27'],[2602,'BAX','DME','00:50','05:20','A319/A320',0,'21,22,24,26'],
+ [2625,'DME','NOZ','20:35','00:55','A320',0,'21-25'],[2626,'NOZ','DME','02:00','07:00','A320',0,'21-25'],
+ [2581,'DME','NSK','20:40','01:00','A320',0,'21-25,27'],[2582,'NSK','DME','02:15','06:50','A320',0,'21-26'],
+ [5045,'OVB','UFA','07:30','10:30','A320',0,'22,23'],[5233,'OVB','IKT','05:50','08:10','A320',0,'21,25,27'],
+ [5277,'OVB','IKT','17:05','19:25','A320',0,'26,27',1],[5278,'IKT','OVB','20:30','23:05','A320',0,'27',1],
+ [5591,'OVB','EVN','05:30','10:40','A320/A321',0,'21,23,25,27'],[5592,'EVN','OVB','11:40','16:15','A320/A321',0,'21,23,25,27'],
+ [5566,'TAS','OVB','10:50','13:10','A321'],[5785,'OVB','DXB','00:40','07:45','A320/A321',0,'21,23,25-27'],
+ [5786,'DXB','OVB','08:55','15:10','A320/A321',0,'21,26'],[5786,'DXB','OVB','08:45','15:10','A320/A321',0,'23,25,27'],
+ [6515,'KHV','GDX','00:15','03:15','A320',0,'24,27'],[6516,'GDX','KHV','04:25','07:25','A320',0,'24,27'],
+ [6517,'KHV','YKS','13:25','16:00','A320',0,'24,27'],[6518,'YKS','KHV','17:00','19:30','A320',0,'21,25',1],
+ [6513,'KHV','UUS','08:30','09:55','A320',0,'22,24,27'],[6514,'UUS','KHV','10:50','12:15','A320',0,'22,24,27'],
+ [6512,'UUS','KHV','21:30','22:55','A320',0,'27',1],[6220,'KHV','VVO','00:40','02:05','A320',0,'22'],
+ [5115,'OVB','KRR','01:20','06:50','A320',0,'21-27'],[5116,'KRR','OVB','07:50','12:45','A320',0,'21-27'],
+ [5117,'OVB','KRR','03:25','07:55','A320',0,'22,25'],[5118,'KRR','OVB','09:55','14:50','A320',0,'22,25'],
+ [5103,'OVB','AER','03:45','09:10','A320',0,'21-27'],[5105,'OVB','AER','08:50','14:15','A320',0,'27'],[5104,'AER','OVB','10:20','15:00','A320',0,'21-27'],
+ [5551,'OVB','DYU','06:10','09:55','A321',0,'21,23,25,26'],[5552,'DYU','OVB','11:25','14:30','A321',0,'21,23,25,26'],
+ [5555,'OVB','LBD','06:30','09:50','A321',0,'21,23,25,27'],[5555,'OVB','LBD','06:15','09:50','A321',0,'22'],[5555,'OVB','LBD','06:00','09:20','A321',0,'24'],[5555,'OVB','LBD','05:20','08:40','A320',0,'26'],
+ [5556,'LBD','OVB','11:00','13:55','A321',0,'21-23,25,27'],[5556,'LBD','OVB','10:30','13:25','A321',0,'24'],[5556,'LBD','OVB','09:50','12:45','A320',0,'26'],
+ [5575,'OVB','AZN','07:15','10:20','A321',0,'22'],[5576,'AZN','OVB','11:40','14:30','A321',0,'22'],
+ [5012,'OVB','LED','04:25','','A320']
+];
+var REAL={};
+var dayset=function(spec,prev){var w=[];(spec||'21-27').split(',').forEach(function(q){var a=q.split('-').map(Number),lo=a[0],hi=a[1]||a[0];
+  for(var x=lo;x<=hi;x++){var k=(((x-21)%7)+7)%7;if(prev)k=(k+6)%7;if(w.indexOf(k)<0)w.push(k)}});return w.sort()};
+RAW.filter(function(r){return !/^4/.test(String(r[0]))}).forEach(function(r){
+  var tm=function(s){return s?(+s.slice(0,2))*60+(+s.slice(3,5)):null};
+  var dep=tm(r[3]),arr=tm(r[4]),a=r[1],b=r[2],model=block(dist(a,b)),blk=arr===null?model:(arr-dep+1440)%1440;
+  var est=!r[6]&&(arr===null||Math.abs(blk-model)>model*0.35);
+  if(est)blk=model;
+  (REAL[a+'-'+b]=REAL[a+'-'+b]||[]).push({no:r[0],dep:dep,blk:blk,ac:r[5].split('/'),est:est?1:0,wd:dayset(r[7],r[8])});
+});
+if(window.__crewTest)window.__crewTest.real=REAL;
+/* Борты S7 и конфигурация салона: [рег, MSN, прежний рег., компоновка] */
+var FLEET={
+ A320:[['RA-73182','05559','VP-BOG','J8Y156'],['RA-73183','06066','VP-BOL','J8Y156'],['RA-73401','03473','VP-BCP','J8Y156'],['RA-73402','05026','VQ-BPL','J8Y156'],['RA-73403','05106','VQ-BRC','J8Y156'],['RA-73404','05167','VQ-BPN','J8Y156'],['RA-73405','05607','VP-BOJ','J8Y156'],['RA-73406','04032','VQ-BES','J8Y156'],['RA-73407','04150','VQ-BET','J8Y156'],['RA-73418','03446','VP-BCZ','J8Y156'],['RA-73419','03490','VP-BCS','J8Y156'],['RA-73420','03494','VP-BDT','J8Y156'],['RA-73421','05001','VQ-BOA','J8Y156'],['RA-73422','05031','VQ-BRD','J8Y156'],['RA-73423','05134','VQ-BRG','J8Y156'],['RA-73424','06171','VP-BOM','J8Y156'],
+  ['RA-73425','07629','VQ-BCF'],['RA-73426','07671','VQ-BCH'],['RA-73427','07731','VQ-BCK'],['RA-73428','09435','VP-BTX'],['RA-73429','09508','VP-BVH'],['RA-73430','08284','VQ-BRA'],['RA-73431','08367','VQ-BRB'],['RA-73432','08451','VQ-BRI'],['RA-73433','08607','VQ-BGT'],['RA-73434','08775','VP-BWB'],['RA-73435','08787','VP-BWC'],['RA-73448','08852','VP-BWM'],['RA-73449','10139','VQ-BSF'],['RA-73450','10175','VP-BSR'],['RA-73451','08890','VP-BWT'],['RA-73452','08935','VP-BWN'],['RA-73453','09140','VQ-BTO'],['RA-73454','09193','VQ-BTL'],['RA-73456','09486','VP-BTB'],['RA-73457','09502','VP-BTY'],['RA-73458','09511','VP-BVJ'],['RA-73459','09423','VP-BVI'],['RA-73460','09590','VQ-BSC'],['RA-73461','10016','VQ-BSD'],['RA-73462','10374','VP-BSH']],
+ A321:[['RA-73436','02064','VQ-BQK','J8Y195'],['RA-73437','02726','VQ-BQI','J8Y195'],['RA-73438','03070','VQ-BQH','J8Y195'],['RA-73490','02076','VQ-BQJ','J8Y195'],['RA-73413','05779','VP-BPO','J8Y196'],['RA-73414','05919','VP-BPC','J8Y196'],['RA-73415','06114','VQ-BFJ','J8Y196'],['RA-73416','06548','VQ-BFQ','J8Y196']],
+ A320neo:[['RA-73463','10413','VQ-BYT','J8Y156'],['RA-73464','10669','VQ-BDX','J8Y156'],['RA-73465','10731','VQ-BYQ','J8Y156'],['RA-73466','10845','VQ-BWO','J8Y156'],['RA-73491','07812','VQ-BCR','J8Y156'],['RA-73492','08142','VQ-BDQ','J8Y156']],
+ A319:[['RA-73682','02373','','Y144'],['RA-73681','02618','','Y144'],['RA-73683','02641','','Y144']]};
+FLEET.A321neo=FLEET.A321;
+function pickAC(f){var L=FLEET[f.ac]||FLEET.A320,x=(f.reg&&L.filter(function(r){return r[0]===f.reg})[0])||L[h32(f.dep.slice(0,10)+f.ac)%L.length];return {reg:x[0],msn:x[1],ex:x[2],cfg:x[3]||'J8Y156'}}
+function cs(f){return 'SBI'+f.no.replace(/^S7\s*/,'')}
+function mulberry(a){return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+var hm=function(m){return Math.floor(m/60)+':'+String(m%60).padStart(2,'0')};
+var ymKey=function(y,m){return y+'-'+String(m+1).padStart(2,'0')};
+var shift=function(iso,min){return new Date(Date.parse(iso+':00Z')+min*60000).toISOString().slice(0,16)};
+var arrIso=function(f){return shift(f.dep,f.blk)};
+var hhmm=function(iso){return iso.slice(11,13)+iso.slice(14,16)};
+var locT=function(iso,ap){return hhmm(shift(iso,(TZ[ap]||0)*60))};
+var tzl=function(ap){var z=TZ[ap]||0;return 'UTC'+(z>=0?'+':'−')+Math.abs(z)};
+var fmtDay=function(d){return (+d.slice(8))+' '+MON_G[+d.slice(5,7)-1]};
+var byDep=function(a,b){return a.dep<b.dep?-1:a.dep>b.dep?1:0};
+var wdOf=function(ds){return WD_S[new Date(ds+'T00:00:00Z').getUTCDay()]};
+var pad2=function(n){return String(n).padStart(2,'0')};
+
+/* ---------- генератор графика: только реальные рейсы ---------- */
+function usable(L,en){var o=[];L.forEach(function(r){var ok=r.ac.filter(function(t){return en.indexOf(t)>=0});if(ok.length)o.push({no:r.no,dep:r.dep,blk:r.blk,ac:ok[0],wd:r.wd})});return o}
+function generate(y,m,st,busy,fixed){
+  var nd=new Date(Date.UTC(y,m+1,0)).getUTCDate();
+  var free=st.pattern==='free',p=free?[1,1]:st.pattern.split('/').map(Number),on=p[0],cyc=p[0]+p[1];
+  var en=TYPE_LIST.filter(function(t){return st.types[t]});
+  var wk=function(d){return (new Date(Date.UTC(y,m,d)).getUTCDay()+6)%7};
+  var runs=function(r,w){return !r.wd||r.wd.indexOf(w)>=0};
+  var dests=[];
+  Object.keys(REAL).forEach(function(k){
+    var a=k.split('-');if(a[0]!==st.base)return;var x=a[1];
+    if(!(st.scope==='all'||(st.scope==='ru')===!!AP[x].ru))return;
+    if(st.avoid&&st.avoid[x])return;
+    /* у S7 рейсы из базы экипажа имеют нечётный номер, обратные чётный */
+    var outs=usable(REAL[k],en).filter(function(r){return r.no%2===1}),rets=usable(REAL[x+'-'+st.base]||[],en).filter(function(r){return r.no%2===0});
+    if(outs.length&&rets.length)dests.push({to:x,outs:outs,rets:rets});
+  });
+  if(!dests.length)return null;
+  var rnd=mulberry(Date.now()^h32(y+'-'+m));
+  var pick=function(a){return a[Math.floor(rnd()*a.length)]};
+  var used={};(busy||[]).forEach(function(d){used[d]=1});
+  var dset={};
+  if(free){var fr=mulberry(Date.now()^h32('fr'+y+'-'+m)),dd=Math.max(1,+st.start||1)+Math.floor(fr()*3);
+    while(dd<=nd){var wl=[1,1,2,2,2,3,3,4][Math.floor(fr()*8)];for(var k=0;k<wl&&dd+k<=nd;k++)dset[dd+k]=1;dd+=wl+[1,1,2,2,3][Math.floor(fr()*5)]}}
+  var duty=function(d){return free?!!dset[d]:(d>=st.start&&((d-st.start)%cyc)<on)};
+  var out=[];
+  var mk=function(d,mins,from,to,r){var s=new Date(Date.UTC(y,m,d,0,mins)).toISOString().slice(0,16);
+    return {id:'f'+s.replace(/\D/g,'')+from+to,dep:s,no:'S7 '+r.no,from:from,to:to,ac:r.ac,blk:r.blk,st:'plan',real:1}};
+  var lastTo='',lastEnd=-1e9,REST=720,M0=Date.UTC(y,m,1);
+  /* интервалы уже стоящих рейсов (в минутах от начала месяца): между сменами не меньше 12 часов */
+  var fx=(fixed||[]).map(function(f){var a=(Date.parse(f.dep+':00Z')-M0)/60000;return [a,a+f.blk]});
+  var rested=function(a,b){return fx.every(function(i){return b+REST<=i[0]||a>=i[1]+REST})};
+  for(var d=1;d<=nd;d++){
+    if(!duty(d)||used[d])continue;
+    var nextOk=d<nd&&duty(d+1)&&!used[d+1],w0=wk(d),w1=nextOk?wk(d+1):-1,w1n=d<nd?wk(d+1):-1;
+    var cand=dests.map(function(x){
+      var list=[];
+      x.outs.forEach(function(o){
+        if(!runs(o,w0))return;
+        if((d-1)*1440+o.dep<lastEnd+REST)return;
+        /* обратный рейс S7 обычно номер+1 (5255 → 5256); исключение: пара DME–OVB */
+        var dmeovb=(st.base==='DME'&&x.to==='OVB')||(st.base==='OVB'&&x.to==='DME');
+        var pair=dmeovb?[]:x.rets.filter(function(r){return r.no===o.no+1});
+        var pool=pair.length?pair:x.rets;
+        var arr0=o.dep+o.blk;
+        /* между рейсами до 5 часов: оборот в тот же день, берём ближайший обратный */
+        var same=[];
+        pool.forEach(function(r){
+          if(runs(r,w0)&&r.dep>=arr0+45&&r.dep<=arr0+300)same.push({r:r,off:0,t:r.dep});
+          if(d<nd&&!used[d+1]&&runs(r,w1n)&&r.dep+1440>=arr0+45&&r.dep+1440<=arr0+300)same.push({r:r,off:1,t:r.dep+1440});
+        });
+        same=same.sort(function(a,b){return a.t-b.t}).slice(0,1);
+        /* дальние рейсы (7 часов и больше, Мале, Коломбо) всегда эстафетой */
+        if(o.blk>=420)same=[];
+        /* дольше 5 часов: эстафета, экипаж остаётся на месте 2-3 суток */
+        var lays=[];
+        [2,3].forEach(function(L){
+          if(d+L>nd)return;
+          for(var q=1;q<=L;q++)if(used[d+q])return;
+          var byd=function(f){return f.sort(function(a,b){return a.dep-b.dep})[0]};
+          /* в таблице неделя; если нужного дня нет, берём ближайший по времени обратный рейс */
+          var rr=byd(pool.filter(function(r){return runs(r,wk(d+L))}))||byd(pool.slice());
+          if(rr)lays.push({L:L,r:rr});
+        });
+        if(same.length)list.push({x:x,o:o,k:'turn',rs:same});else if(lays.length)list.push({x:x,o:o,k:'lay',lays:lays});
+      });
+      return list;
+    }).filter(function(l){return l.length});
+    if(!cand.length)continue;
+    /* не летать в одно и то же место два рабочих дня подряд, если есть выбор */
+    var diff=cand.filter(function(l){return l[0].x.to!==lastTo});
+    if(diff.length)cand=diff;
+    var op=pick(pick(cand)),rt=op.k==='turn'?op.rs[0]:null,ly=rt?null:pick(op.lays);
+    var rd=rt?d+rt.off:d+ly.L,rr1=rt?rt.r:ly.r;
+    var t0=(d-1)*1440+op.o.dep,t1=(rd-1)*1440+rr1.dep+rr1.blk;
+    if(!rested(t0,t1))continue;
+    var hitB=false;if(st.block)for(var qb=Math.floor((t0-60)/1440)+1;qb<=Math.floor((t1+20)/1440)+1;qb++)if(st.block[qb])hitB=true;
+    if(hitB)continue;
+    var pairF=[mk(d,op.o.dep,st.base,op.x.to,op.o),mk(rd,rr1.dep,op.x.to,st.base,rr1)];
+    if(!oneADay(pairF,(fixed||[]).concat(out)))continue;
+    out.push(pairF[0],pairF[1]);
+    if(rt){if(rt.off)used[d+1]=1}else{for(var q=1;q<=ly.L;q++)used[d+q]=1}
+    lastEnd=t1;
+    used[d]=1;lastTo=op.x.to;
+  }
+  return out;
+}
+/* ---------- эстафета через хаб: база -> хаб, обороты из хаба, хаб -> база ---------- */
+function pairOK(no,x,y,home){
+  if((x==='DME'&&y==='OVB')||(x==='OVB'&&y==='DME'))return true;
+  return x===home?no%2===1:no%2===0;
+}
+function legs(a,b,home,en){return usable(REAL[a+'-'+b]||[],en).filter(function(r){return pairOK(r.no,a,b,home)})}
+function hubTargets(h,base,en){
+  var out=[];
+  Object.keys(REAL).forEach(function(k){var a=k.split('-');if(a[0]!==h||a[1]===base)return;var x=a[1];
+    if(legs(h,x,h,en).length&&legs(x,h,h,en).length)out.push(x)});
+  return out;
+}
+function relayHubs(st){
+  var en=TYPE_LIST.filter(function(t){return st.types[t]}),hubs=[];
+  Object.keys(REAL).forEach(function(k){var a=k.split('-');if(a[0]!==st.base)return;var h=a[1];
+    if(hubs.indexOf(h)>=0)return;
+    if(legs(st.base,h,st.base,en).length&&legs(h,st.base,st.base,en).length&&hubTargets(h,st.base,en).length)hubs.push(h)});
+  return hubs;
+}
+function relay(y,m,st,start,hub,nrot,busy){
+  var en=TYPE_LIST.filter(function(t){return st.types[t]}),B=st.base;
+  var rnd=mulberry(Date.now()^h32('relay'+start+hub));
+  var pick=function(a){return a[Math.floor(rnd()*a.length)]};
+  var date=function(d){return new Date(Date.UTC(y,m,d))};
+  var key=function(d){return date(d).toISOString().slice(0,10)};
+  var wk=function(d){return (date(d).getUTCDay()+6)%7};
+  var runs=function(r,d){return !r.wd||r.wd.indexOf(wk(d))>=0};
+  var free=function(d){return !busy[key(d)]};
+  var out=[];
+  var mk=function(d,mins,from,to,r){var iso=new Date(Date.UTC(y,m,d,0,mins)).toISOString().slice(0,16);
+    return {id:'f'+iso.replace(/\D/g,'')+from+to,dep:iso,no:'S7 '+r.no,from:from,to:to,ac:r.ac,blk:r.blk,st:'plan',real:1,man:1}};
+  /* 1. база -> хаб */
+  var d=start,o1=null,tries=0;
+  while(!o1&&tries<4){var L=legs(B,hub,B,en).filter(function(r){return runs(r,d)});
+    if(L.length&&free(d)&&free(d+1))o1=pick(L);else{d++;tries++}}
+  if(!o1)return 'No flight '+B+' – '+hub+' on these dates';
+  out.push(mk(d,o1.dep,B,hub,o1));
+  busy[key(d)]=1;
+  var cur=d+1;busy[key(cur)]=1;
+  /* 2. обороты из хаба */
+  var targets=hubTargets(hub,B,en);
+  for(var k=0;k<nrot;k++){
+    var done=false;
+    for(var t=0;t<5&&!done;t++){
+      if(!free(cur)){cur++;continue}
+      var cand=[];
+      targets.forEach(function(x){
+        legs(hub,x,hub,en).forEach(function(o){
+          if(!runs(o,cur))return;
+          var arr=o.dep+o.blk,pool=legs(x,hub,hub,en),pair=pool.filter(function(r){return r.no===o.no+1});
+          pool=pair.length?pair:pool;
+          pool.forEach(function(r){
+            if(runs(r,cur)&&r.dep>=arr+45&&r.dep<=arr+300)cand.push({x:x,o:o,r:r,off:0});
+            else if(free(cur+1)&&runs(r,cur+1)&&r.dep+1440>=arr+45&&r.dep+1440<=arr+300)cand.push({x:x,o:o,r:r,off:1});
+          });
+        });
+      });
+      if(!cand.length){cur++;continue}
+      var c=pick(cand);
+      out.push(mk(cur,c.o.dep,hub,c.x,c.o));out.push(mk(cur+c.off,c.r.dep,c.x,hub,c.r));
+      busy[key(cur)]=1;if(c.off)busy[key(cur+1)]=1;
+      cur+=1+c.off;done=true;
+    }
+    if(!done)return 'No rotations found from '+hub+' on these dates';
+  }
+  /* 3. хаб -> база */
+  var o3=null;
+  for(var q=0;q<5&&!o3;q++){var Rr=legs(hub,B,B,en).filter(function(r){return runs(r,cur)});
+    if(Rr.length&&free(cur))o3=pick(Rr);else cur++}
+  if(!o3)return 'No flight '+hub+' – '+B+' for the return';
+  out.push(mk(cur,o3.dep,hub,B,o3));
+  return out;
+}
+if(window.__crewTest){window.__crewTest.gen=generate;window.__crewTest.relay=relay;window.__crewTest.hubs=relayHubs}
+
+/* ---------- состояние ---------- */
+var now=new Date(),todayStr=now.toISOString().slice(0,10);
+var S={tab:'sched',y:now.getUTCFullYear(),m:now.getUTCMonth(),fid:null,leg:0,months:{},scrollTo:todayStr,
+  settings:{rhub:'',rrot:'1',rday:1,marks:{},auto:true,pub:{},newPub:'',base:'DME',pattern:'free',patv2:1,start:1,scope:'all',types:{A319:true,A320:true,A320neo:true,A321:true,A321neo:true}},
+  pick:null,rq:'',rbase:'all',openRoute:null,status:'loading',saving:0};
+var B={kind:'memory'},chain=Promise.resolve();
+
+function toast(t,ms){var el=$('#toast');el.textContent=t;el.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(function(){el.hidden=true},ms||2600)}
+function renderSave(){} /* индикатор сохранения не показываем */
+function queue(fn){S.saving++;renderSave();
+  chain=chain.then(fn).catch(function(){toast('Could not save, please try again')}).then(function(){S.saving--;renderSave()});return chain}
+function persistLocal(){try{localStorage.setItem(B.lkey||'crewsim.v1',JSON.stringify({months:S.months,settings:S.settings}))}catch(e){}}
+function saveMonth(mk){
+  if(S.status!=='ready')return;
+  var arr=(S.months[mk]||[]).slice();
+  if(B.kind==='db'){var ref=B.col.doc(mk);queue(function(){return arr.length?ref.set({flights:arr}):ref.delete()})}
+  else if(B.kind==='local')persistLocal();
+}
+function saveSettings(){
+  if(S.status!=='ready')return;
+  var st=JSON.parse(JSON.stringify(S.settings));
+  if(B.kind==='db')queue(function(){return B.prof.set({settings:st})});
+  else if(B.kind==='local')persistLocal();
+}
+
+
+/* ---------- автосоставление графика ---------- */
+function dmyS(ds){return ds.slice(8,10)+'.'+ds.slice(5,7)+'.'+ds.slice(0,4)}
+function pubStr(y,m){var py=m?y:y-1,pm=m?m-1:11,nd=new Date(Date.UTC(py,pm+1,0)).getUTCDate();
+  var d=Math.min(nd,25+h32('pub'+ymKey(y,m))%6);return py+'-'+pad2(pm+1)+'-'+pad2(d)}
+
+function dayStr(ms){return new Date(ms).toISOString().slice(0,10)}
+function fillMarks(y,m){
+  var mk=ymKey(y,m),nd=new Date(Date.UTC(y,m+1,0)).getUTCDate(),st=S.settings;
+  st.marks=st.marks||{};st.amk=st.amk||{};st.amDone=st.amDone||{};
+  var all=allFlights(),occ={},T=function(iso){return Date.parse(iso+':00Z')};
+  all.forEach(function(f,i){
+    var a=arrIso(f);occ[f.dep.slice(0,10)]=1;occ[a.slice(0,10)]=1;occ[dayStr(T(a)+20*60000)]=1;
+    var n=all[i+1];
+    if(n&&f.to!==st.base&&T(n.dep)-T(a)>8*3600000){for(var t=T(a.slice(0,10)+'T00:00')+864e5;t<T(n.dep.slice(0,10)+'T00:00');t+=864e5)occ[dayStr(t)]=1}
+  });
+  var free=[];
+  for(var d=1;d<=nd;d++){var ds=mk+'-'+pad2(d);if(!occ[ds]&&!st.marks[ds])free.push(ds)}
+  var pick=function(near,seed){
+    var r=h32(seed)%100,W=near?[['AVLB',23],['HDTY',11],['HSBY',6],['ADTY',7],['DUT',3],['OFF',38],['ROFF',7],['WOFF',5]]:[['OFF',68],['ROFF',12],['WOFF',8],['AVLB',12]],c=0;
+    for(var i=0;i<W.length;i++){c+=W[i][1];if(r<c)return W[i][0]}return 'OFF'};
+  free.forEach(function(ds){
+    var t=Date.parse(ds+'T00:00:00Z'),near=occ[dayStr(t-864e5)]||occ[dayStr(t+864e5)];
+    st.marks[ds]=pick(near,'mk'+ds);st.amk[ds]=1;
+  });
+  if(free.length>4&&h32('trg'+mk)%3===0){var ds2=free[h32('trgd'+mk)%free.length];st.marks[ds2]=['SIM','GND','REC','CRM','SEP','TRG'][h32('trgc'+mk)%6];st.amk[ds2]=1}
+  st.amDone[mk]=1;saveSettings();
+}
+
+/* ---------- запросы в планирование ---------- */
+var MSTEM=['январ','феврал','март','апрел','ма[йяе](?![а-яё])','июн','июл','август','сентябр','октябр','ноябр','декабр'];
+/* английская заявка переводится в слова, которые знает разбор */
+var EN_RU=null;
+function en2ru(text){
+  if(!/[a-z]{3}/i.test(text))return text;
+  var t=' '+text.toLowerCase().replace(/’/g,"'")+' ',M={january:'января',february:'февраля',march:'марта',april:'апреля',may:'мая',june:'июня',july:'июля',august:'августа',september:'сентября',october:'октября',november:'ноября',december:'декабря'};
+  var MN='january|february|march|april|may|june|july|august|september|october|november|december';
+  var r=function(re,v){t=t.replace(re,v)};
+  r(/(\d)(st|nd|rd|th)\b/g,'$1');r(/\bsecond of\b/g,'2');r(/\bfirst of\b/g,'1');r(/(\d)\s+of\s+/g,'$1 ');
+  r(new RegExp('\\b('+MN+')\\s+(\\d{1,2})\\b(?!:)','g'),function(q,m,d){return d+' '+M[m]});
+  r(new RegExp('(\\d)\\s+may\\b|\\bin may\\b','g'),function(q,d){return d?d+' мая':'в мая'});
+  r(new RegExp('\\b('+MN.replace('|may','')+')\\b','g'),function(q,m){return M[m]});
+  r(/\b(from\s+)?(\d{1,2}(\s+[а-я]+)?)\s*(to|till|until|through)\s+(\d{1,2})/g,'с $2 по $5');
+  r(/\bday after tomorrow\b/g,'послезавтра');r(/\btomorrow\b/g,'завтра');r(/\btoday\b/g,'сегодня');
+  r(/\b(for )?a week\b/g,'на неделю');r(/\bfor (\d+) days?\b/g,'на $1 дня');
+  r(/\b(days? off|off days?|day-off)\b/g,'выходной');r(/\boff\b/g,'выходной');r(/\b(rest)\b/g,'отдых');
+  r(/\b(annual leave|vacation|holidays?|leave)\b/g,'отпуск');
+  r(/\b(recovered|feel(ing)? better|healthy again|i am well|i'm well|fit to fly)\b/g,'выздоровел');
+  r(/\b(sick|ill|flu|fever|unwell)\b|\bcaught a cold\b/g,'болею');r(/\b(tired|fatigued?|exhausted)\b/g,'устал');
+  r(/\binstead of\b/g,'вместо');r(/\b(replace|swap|change)\b/g,'замените');r(/\b(remove|cancel|drop|delete)\b/g,'убрать');r(/\b(i )?(don't|do not) want\b/g,'не хочу');
+  r(/\b(round ?trip|turnaround|return|back)\b/g,'обратно');r(/\b(layover|relay|rotation)\b/g,'эстафета');
+  r(/\b(arrival|arrive|arriving|landing|land)\b/g,'прилет');r(/\b(departure|departing|depart)\b/g,'вылет');
+  r(/\bflights?\b/g,'рейс');r(/\b(until|till|by)\s+(?=\d)/g,'до ');r(/\bfrom\b/g,'из');r(/\b(to|in)\b/g,'в');r(/\bwith\b/g,'на');r(/\band\b/g,'и');r(/\bbut\b/g,'но');r(/\bno\b/g,'не надо');
+  r(/\b(please|the|a|an|on|at|of|i|me|my|give|need|want|would|like|get|put|have|am|some|also|around|about|approximately)\b/g,' ');
+  if(!EN_RU)EN_RU=Object.keys(AP).map(function(c){return [String(AP[c].city).toLowerCase(),RUCITY[c].toLowerCase()]}).concat([['saint petersburg','санкт-петербург'],['petersburg','санкт-петербург'],['domodedovo','домодедово'],['tolmachevo','толмачево'],['ekaterinburg','екатеринбург']]).sort(function(a,b){return b[0].length-a[0].length});
+  EN_RU.forEach(function(x){t=t.replace(new RegExp('(^|[^a-z])'+x[0]+'(?![a-z])','g'),'$1'+x[1])});
+  return t.replace(/ +/g,' ').trim();
+}
+function parseReq(text){
+  text=en2ru(text);
+  var t=' '+text.toLowerCase().replace(/ё/g,'е')+' ',ty=now.getUTCFullYear(),tm=now.getUTCMonth(),m=-1;
+  MSTEM.forEach(function(st,i){if(m<0&&new RegExp('(^|[^а-я])'+st).test(t))m=i});
+  var td=+todayStr.slice(8,10),named=m>=0;
+  var well=/(выздоров|поправил|вылечил|уже здоров|больше не бол|закры[а-я]* больничн|больничный закры)/.test(t);
+  var SICK=/(заболе|приболе|болею|болит|больничн|простуд|простыл|температур|отравил|грипп|ковид|орви|плохо себя чувств|плохо чувств|нездоров)/;
+  var TIRED=/(устал|утомил|переутом|нет сил|вымотал|не выспал)/;
+  var isSick=!well&&SICK.test(t)&&!/не (за|при)?боле/.test(t),isTired=!well&&TIRED.test(t)&&!/не устал/.test(t);
+  var REST=/(выходн|отгул|отдых|отдохн|передохн|отоспат|перерыв)/;
+  t=t.replace(/(3[5-9]|4[0-2])[.,]\d/g,' ');
+  /* «на 3 дня», «на неделю» это длительность, а не число месяца */
+  var W={'один':1,'два':2,'две':2,'три':3,'четыре':4,'пять':5,'пару':2},len=0;
+  t=t.replace(/(?:на\s+)?(\d{1,2}|один|два|две|три|четыре|пять|пару)\s+(?:дн[а-я]*|день|суток|сутки)/g,function(q,n){len=W[n]||+n;return ' '});
+  if(/на неделю/.test(t))len=7;
+  if(!named&&(isSick||isTired||REST.test(t))){
+    var ns=(t.match(/\d{1,2}/g)||[]).map(Number);
+    if(isSick||isTired||!ns.length||ns.every(function(d){return d>td})&&!/отпуск/.test(t))m=tm;
+  }
+  var y=ty;if(m<0){m=(tm+1)%12;y=tm===11?ty+1:ty}else if(m<tm)y=ty+1;
+  var nd=new Date(Date.UTC(y,m+1,0)).getUTCDate();
+  var keys=[],re=/(заболе|приболе|болею|болит|больничн|простуд|простыл|температур|отравил|грипп|ковид|орви|плохо себя чувств|плохо чувств|нездоров|устал|утомил|переутом|вымотал|не выспал|отпуск|выходн|отгул|отдых|отдохн|передохн|отоспат|перерыв|свободн|не лета|не летать|ничего не|не став[а-я]* ничего|рейс|слетать|полететь)/g,x;
+  while((x=re.exec(t)))keys.push({i:x.index,k:x[1]==='отпуск'?'vac':/^(рейс|слетать|полететь)/.test(x[1])?'flt':SICK.test(x[1])?'sick':TIRED.test(x[1])?'ftg':'off'});
+  /* число относится к слову из своей части фразы; если там такого нет — к предыдущей части */
+  var cuts=[0],sep=/[.;!?\n,]|\s(?:а также|и|но|а)\s(?!\s*\d)/g;
+  while((x=sep.exec(t))){cuts.push(x.index+1);sep.lastIndex=x.index+1}
+  var part=function(i){var n=0;cuts.forEach(function(c,j){if(c<=i)n=j});return n};
+  var vac={},off={},sick={},ftg={},fday=0,nums=/(?:с\s*)?(\d{1,2})(?:-?[а-я]{0,2})?\s*(?:до|по|-|–|—)\s*(\d{1,2})|(\d{1,2})/g;
+  while((x=nums.exec(t))){
+    var here=part(x.index),same=keys.filter(function(k){return part(k.i)===here});
+    var prev=keys.filter(function(k){return k.i<x.index}),next=keys.filter(function(k){return k.i>x.index});
+    var sp=same.filter(function(k){return k.i<x.index}),key=sp[sp.length-1]||same[0]||prev[prev.length-1]||next[0];
+    if(!key)continue;
+    var a=+(x[1]||x[3]),b=x[2]?+x[2]:a;if(a<1||a>nd||b<a)continue;b=Math.min(b,nd);
+    for(var d=a;d<=b;d++){if(key.k==='vac')vac[d]=1;else if(key.k==='off')off[d]=1;else if(key.k==='sick')sick[d]=1;else if(key.k==='ftg')ftg[d]=1;else if(!fday)fday=d}
+  }
+  /* числа не названы: считаем от сегодня/завтра */
+  var cur=m===tm&&y===ty,start=/послезавтра/.test(t)?td+2:/завтра/.test(t)?td+1:/сегодня|с этого дня/.test(t)?td:0;
+  var fill=function(o,from,n){for(var d=from;d<from+n&&d<=nd;d++)o[d]=1};
+  var till=/(^|[^а-я])(?:до|по)\s+(\d{1,2})/.exec(t),upto=till&&!/(^|[^а-я])с\s*\d/.test(t)?+till[2]:0;
+  if(cur){
+    if(isSick){if(upto>=td){sick={};fill(sick,start||td,upto-(start||td)+1)}else if(!Object.keys(sick).length)fill(sick,start||td,len||3);else if(len)fill(sick,Math.min.apply(null,Object.keys(sick).map(Number)),len);off={};ftg={}}
+    else if(isTired&&!Object.keys(off).length){if(!Object.keys(ftg).length)fill(ftg,start||td,len||2);off={}}
+    else if(REST.test(t)){
+      if(upto>=td&&REST.test(t)&&!/отпуск/.test(t)){off={};fill(off,start||td+1,upto-(start||td+1)+1)}
+      else if(!Object.keys(off).length&&(start||!/\d/.test(t)))fill(off,start||td+1,len||1);
+      else if(len&&Object.keys(off).length)fill(off,Math.min.apply(null,Object.keys(off).map(Number)),len);
+    }
+  }
+  var dest=[],drop=[],at={};
+  Object.keys(AP).forEach(function(c){
+    var city=String(RUCITY[c]||'').toLowerCase().replace(/ё/g,'е'),stem=city.length>4?city.slice(0,-1):city;
+    var i=stem.length>2?t.indexOf(stem):-1;
+    if(i>0&&/[а-я]/.test(t.charAt(i-1)))i=-1;
+    if(i<0){var mc=new RegExp('[^a-z]'+c.toLowerCase()+'[^a-z]').exec(t);if(mc)i=mc.index}
+    if(i<0)return;
+    var pre=t.slice(0,i).replace(/[^.;!?\n]*[.;!?\n]/g,'');
+    var isNew=/(^|[^а-я])на\s+(рейс\s+)?((в|во)\s+)?$/.test(pre);
+    if(/вместо\s+(рейса\s+)?((в|во|на)\s+)?$/.test(pre)||(!isNew&&/(замен|поменя|сменит)((?!постав|добав|дайте|хочу| на ).)*$/.test(pre))||
+       /(убер|убрать|сним|снять|отмен|удал|не хочу|не надо|не нужен|не став)((?!постав|добав|замен| а | но ).)*$/.test(pre)){drop.push(c);return}
+    if(/(^|\s)не\s+([а-я]+\s+){0,3}$/.test(pre.replace(/(в|во)\s+$/,'')))return;
+    at[c]=i;dest.push(c);
+  });
+  dest.sort(function(a,b){return at[a]-at[b]});
+  if(/замен|поменя/.test(t)&&!drop.length&&dest.length>1)drop.push(dest.shift());
+  return {route:parseRoute(text),y:y,m:m,vac:Object.keys(vac).map(Number),off:Object.keys(off).map(Number).filter(function(d){return !vac[d]}),dest:isSick||isTired?[]:dest,drop:drop,fday:fday,well:well,
+    sick:Object.keys(sick).map(Number).filter(function(d){return !vac[d]}),ftg:Object.keys(ftg).map(Number).filter(function(d){return !vac[d]&&!sick[d]})};
+}
+function allTypes(){var t={};TYPE_LIST.forEach(function(k){t[k]=true});return t}
+function planTrip(y,m,base,X,minDay,maxDay,block,fixed){
+  var M0=Date.UTC(y,m,1),nd=new Date(Date.UTC(y,m+1,0)).getUTCDate(),en=TYPE_LIST;
+  var L=function(a,b,home){return legs(a,b,home,en)};
+  var hub=null;
+  if(!(L(base,X,base).length&&L(X,base,base).length)){
+    hub=base==='DME'?'OVB':'DME';
+    if(X===hub||!(L(base,hub,base).length&&L(hub,X,hub).length&&L(X,hub,hub).length&&L(hub,base,base).length))return null;
+  }
+  var wk=function(i){return (new Date(Date.UTC(y,m,i+1)).getUTCDay()+6)%7};
+  var cands=function(a,b,home,nb,na){
+    var out=[];
+    L(a,b,home).forEach(function(r){for(var o=0;o<6;o++){
+      var di=Math.floor(nb/1440)+o,t=di*1440+r.dep;
+      if(t>=nb&&t<=na)out.push({t:t,r:r,from:a,to:b,off:r.wd&&r.wd.indexOf(wk(di))<0?1:0});
+    }});
+    return out.sort(function(p,q){return p.off-q.off||p.t-q.t}).slice(0,10);
+  };
+  var arr=function(l){return l.t+l.r.blk};
+  var fx=(fixed||[]).map(function(f){var a=(Date.parse(f.dep+':00Z')-M0)/60000;return [a,a+f.blk]});
+  var fits=function(seq){
+    var t0=seq[0].t,t1=arr(seq[seq.length-1]);
+    if(t1>=nd*1440)return false;
+    for(var q=Math.floor((t0-60)/1440)+1;q<=Math.floor((t1+20)/1440)+1;q++)if(block[q])return false;
+    if(!fx.every(function(i){return t1+720<=i[0]||t0>=i[1]+720}))return false;
+    return oneADay(seq.map(function(l){return {dep:new Date(M0+l.t*60000).toISOString().slice(0,16),from:l.from,to:l.to,blk:l.r.blk}}),fixed||[]);
+  };
+  var back=function(o,bt,home){
+    var turn=o.r.blk<420?cands(X,bt,home,arr(o)+45,arr(o)+300):[];
+    return turn.concat(cands(X,bt,home,arr(o)+1800,arr(o)+5*1440));
+  };
+  var steps=hub?[
+    function(s,d){return cands(base,hub,base,(d-1)*1440,d*1440-1)},
+    function(s){return cands(hub,X,hub,arr(s[0])+720,arr(s[0])+4*1440)},
+    function(s){return back(s[1],hub,hub)},
+    function(s){return cands(hub,base,base,arr(s[2])+720,arr(s[2])+4*1440)}
+  ]:[
+    function(s,d){return cands(base,X,base,(d-1)*1440,d*1440-1)},
+    function(s){return back(s[0],base,base)}
+  ];
+  var walk=function(seq,d){
+    if(seq.length===steps.length)return fits(seq)?seq:null;
+    var list=steps[seq.length](seq,d);
+    for(var i=0;i<list.length;i++){var r=walk(seq.concat([list[i]]),d);if(r)return r}
+    return null;
+  };
+  for(var d=Math.max(1,minDay);d<=Math.min(maxDay,nd);d++){
+    var seq=walk([],d);
+    if(seq)return seq.map(function(l){var iso=new Date(M0+l.t*60000).toISOString().slice(0,16);
+      return {id:'f'+iso.replace(/\D/g,'')+l.from+l.to,dep:iso,no:'S7 '+l.r.no,from:l.from,to:l.to,ac:l.r.ac,blk:l.r.blk,st:'plan',real:1,man:1}});
+  }
+  return null;
+}
+function span(a){var o=[],i=0;while(i<a.length){var j=i;while(a[j+1]===a[j]+1)j++;o.push(j>i?a[i]+'–'+a[j]:a[i]);i=j+1}return o.join(', ')}
+function hdays(r){return r.vac.concat(r.off,r.sick||[],r.ftg||[])}
+function monthReqs(mk){return (S.settings.req||[]).filter(function(r){return r.month===mk})}
+/* отметки и рейсы по всем запросам месяца; fixed = рейсы, которые трогать нельзя */
+function applyReqs(y,m,fixed,minDay){
+  var mk=ymKey(y,m),list=monthReqs(mk).filter(function(r){return !r.closed}),block={},added=[],nd=new Date(Date.UTC(y,m+1,0)).getUTCDate();
+  S.settings.marks=S.settings.marks||{};S.settings.amk=S.settings.amk||{};
+  var td=mk===todayStr.slice(0,7)?+todayStr.slice(8,10):0;
+  list.forEach(function(r){[['vac','VAC'],['off','ROFF'],['ftg','FTG'],['sick','SICK']].forEach(function(p){(r[p[0]]||[]).forEach(function(d){
+    if(d<(p[0]==='sick'||p[0]==='ftg'?td||minDay:minDay))return;var ds=mk+'-'+pad2(d);S.settings.marks[ds]=p[1];delete S.settings.amk[ds];block[d]=1})})});
+  list.forEach(function(r){
+    var ok=[],bad=[],names=function(c){return AP[c].city};
+    if(r.vac.length)ok.push('отпуск поставлен');
+    if(r.off.length)ok.push('выходные поставлены');
+    if((r.ftg||[]).length)ok.push('поставлен отдых по усталости (FTG): '+span(r.ftg)+' число');
+    if((r.sick||[]).length)ok.push('открыт больничный: '+span(r.sick)+' число, рейсы на эти дни сняты (кроме уже начавшихся). Выздоравливайте. Когда поправитесь, напишите «выздоровел»');
+    (r.drop||[]).forEach(function(X){
+      if(!r.live)ok.push('рейсов в '+names(X)+' в графике не будет');
+      else if((r.removed||[]).indexOf(X)>=0)ok.push('рейс в '+names(X)+' снят');
+      else bad.push('снимать нечего: будущего рейса в '+names(X)+' в графике нет');
+    });
+    r.placed=0;
+    r.dest.forEach(function(X){
+      var city=names(X),to=(/^В[^аеёиоуыэюя]/i.test(city)?'во ':'в ')+city,have=fixed.concat(added);
+      var old=have.filter(function(f){var d=+f.dep.slice(8,10);return f.dep.slice(0,7)===mk&&f.to===X&&(f.req===r.id||(d>=minDay&&(!r.fday||d===r.fday)))})[0];
+      var trip=null;
+      if(!old)trip=(r.fday&&planTrip(y,m,S.settings.base,X,Math.max(r.fday,minDay),Math.max(r.fday,minDay),block,have))||
+        (r.pref&&planTrip(y,m,S.settings.base,X,Math.max(r.pref,minDay),nd,block,have))||planTrip(y,m,S.settings.base,X,minDay,nd,block,have);
+      if(old){r.placed++;ok.push('рейс '+to+' уже в графике, '+(+old.dep.slice(8,10))+' числа')}
+      else if(trip){trip.forEach(function(f){f.req=r.id});added=added.concat(trip);r.placed++;
+        var x=trip.filter(function(f){return f.to===X})[0];
+        ok.push('рейс '+to+' поставлен на '+(+x.dep.slice(8,10))+' число'+(trip.length>2?' (через '+(S.settings.base==='DME'?'OVB':'DME')+')':'')+(r.fday&&+trip[0].dep.slice(8,10)!==r.fday?', на '+r.fday+' поставить не вышло':''));}
+      else bad.push('рейс '+to+' поставить не удалось: '+(planTrip(y,m,S.settings.base,X,1,nd,{},[])?'нет свободных дней под него':'в расписании нет подходящих рейсов'));
+    });
+    r.why=bad.join('; ');
+    r.status=!bad.length?'Выполнен':ok.length?'Частично':'Отклонён';
+    var rp=ok.concat(bad).join('; ');r.reply=rp.charAt(0).toUpperCase()+rp.slice(1)+'.';
+  });
+  return {block:block,added:added};
+}
+/* месяц уже опубликован: снимаем только мешающие связки */
+function adjustMonth(y,m,drop,req){
+  drop=drop||[];
+  var mk=ymKey(y,m),cur=todayStr.slice(0,7),minDay=mk===cur?+todayStr.slice(8,10)+1:1,base=S.settings.base,M0=Date.UTC(y,m,1);
+  var list=(S.months[mk]||[]).slice().sort(byDep),groups=[],g=null;
+  list.forEach(function(f){if(!g||f.from===base){g=[];groups.push(g)}g.push(f);if(f.to===base)g=null});
+  var ill={};monthReqs(mk).forEach(function(r){if(!r.closed)(r.sick||[]).concat(r.ftg||[]).forEach(function(d){ill[d]=1})});
+  var nowIso=new Date().toISOString().slice(0,16);
+  var old=function(gr){
+    if(gr.some(function(f){return f.st==='done'}))return true;
+    var d=+gr[0].dep.slice(8,10);if(d>=minDay)return false;
+    return !(ill[d]&&mk===cur&&gr[0].dep>nowIso);
+  };
+  var gone=[];groups=groups.filter(function(gr){
+    var hit=old(gr)?[]:drop.filter(function(c){return gr.some(function(f){return f.to===c})});
+    if(!hit.length)return true;
+    if(req){req.removed=(req.removed||[]).concat(hit);var d=+gr[0].dep.slice(8,10);if(!req.pref||d<req.pref)req.pref=d}
+    return false;
+  });
+  var want={};monthReqs(mk).forEach(function(r){if(!r.closed)r.dest.forEach(function(c){want[c]=1})});
+  var off={};monthReqs(mk).forEach(function(r){if(!r.closed)hdays(r).forEach(function(d){off[d]=1})});
+  var free=function(gr){var a=+shift(gr[0].dep,-60).slice(8,10),l=gr[gr.length-1],b=Math.floor((Date.parse(l.dep+':00Z')+(l.blk+20)*60000-M0)/864e5)+1;for(var d=a;d<=b;d++)if(off[d])return false;return true};
+  var firm=function(gr){return old(gr)||(free(gr)&&gr.some(function(f){return f.man||want[f.to]}))};
+  var fixed=[];groups.filter(firm).forEach(function(gr){fixed=fixed.concat(gr)});
+  fixed=fixed.concat(allFlights().filter(function(f){return f.dep.slice(0,7)!==mk}));
+  Object.keys(S.settings.amk||{}).forEach(function(k){if(k.slice(0,7)===mk){delete S.settings.marks[k];delete S.settings.amk[k]}});
+  var p=applyReqs(y,m,fixed,minDay),iv=function(f){var a=(Date.parse(f.dep+':00Z')-M0)/60000;return [a,a+f.blk]};
+  var keep=[];
+  groups.forEach(function(gr){
+    var a=iv(gr[0])[0],b=iv(gr[gr.length-1])[1],hit=false;
+    if(!firm(gr)){
+      for(var q=Math.floor((a-60)/1440)+1;q<=Math.floor((b+20)/1440)+1;q++)if(p.block[q])hit=true;
+      p.added.forEach(function(f){var i=iv(f);if(!(b+720<=i[0]||a>=i[1]+720))hit=true});
+    }
+    if(!hit)keep=keep.concat(gr);
+  });
+  S.months[mk]=keep.concat(p.added).sort(byDep);saveMonth(mk);fillMarks(y,m);
+}
+/* «выздоровел»: больничный и отдых по усталости снимаются с завтрашнего дня */
+function closeSick(text){
+  var mk=todayStr.slice(0,7),td=+todayStr.slice(8,10),had=false;
+  monthReqs(mk).forEach(function(q){['sick','ftg'].forEach(function(k){
+    (q[k]||[]).forEach(function(d){if(d<td)return;had=true;if(d>td)delete S.settings.marks[mk+'-'+pad2(d)]});
+    if(q[k])q[k]=q[k].filter(function(d){return d<=td});
+  })});
+  if(!had){$('#rq-err').textContent='No open sick leave';return}
+  adjustMonth(+mk.slice(0,4),+mk.slice(5)-1);
+  S.settings.req=(S.settings.req||[]).concat([{id:'r'+Date.now(),month:mk,text:text,vac:[],off:[],dest:[],drop:[],closed:true,status:'Выполнен',reply:'Больничный закрыт, с завтрашнего дня вы снова в графике. Снятые рейсы не возвращаются: попросите новые, если нужно.'}]).slice(-10);
+  S.reqDraft='';saveSettings();render();toast('Sick leave closed');
+}
+/* ---------- конкретный маршрут: «из Домодедово в Новосибирск и обратно», время прилёта, борт ---------- */
+function findAP(word){
+  var w=word.replace(/ё/g,'е');
+  if(/^домодедов/.test(w))return 'DME';if(/^толмач/.test(w))return 'OVB';
+  var hit=null;Object.keys(AP).forEach(function(c){
+    if(hit)return;var city=String(RUCITY[c]||'').toLowerCase().replace(/ё/g,'е'),stem=city.length>4?city.slice(0,-1):city;
+    if(w===c.toLowerCase()||w.indexOf(stem)===0)hit=c;
+  });
+  return hit;
+}
+function parseRoute(text){
+  text=en2ru(text);
+  var t=text.toLowerCase().replace(/ё/g,'е'),found=null,x,re;
+  /* «DME-OVB-DME», «Домодедово – Новосибирск», «из Домодедово в Новосибирск» */
+  [/([a-zа-я]{3,})\s*[-–—>→]+\s*([a-zа-я]{3,})(?:\s*[-–—>→]+\s*([a-zа-я]{3,}))?/g,/из\s+([а-яa-z]+)\s+в[о]?\s+([а-яa-z]+)/g].forEach(function(re){
+    while(!found&&(x=re.exec(t))){
+      var a=findAP(x[1]),b=findAP(x[2]);
+      if(a&&b&&a!==b)found={from:a,to:b,i:x.index,third:!!x[3]&&findAP(x[3])===a};
+      else re.lastIndex=x.index+1;
+    }
+  });
+  if(!found)return null;
+  /* дата берётся из того предложения, где назван маршрут */
+  var pos=0,sent=t;t.split(/[.!?\n](?!\d)/).some(function(q){var end=pos+q.length+1;if(found.i<end){sent=q;return true}pos=end;return false});
+  var dre=/(\d{1,2})(?:-?го)?\s*(январ|феврал|март|апрел|мая|июн|июл|август|сентябр|октябр|ноябр|декабр|числа)/,dm=dre.exec(sent)||dre.exec(t),month=-1;
+  if(dm&&dm[2]!=='числа')month=['январ','феврал','март','апрел','мая','июн','июл','август','сентябр','октябр','ноябр','декабр'].indexOf(dm[2]);
+  var tm=/(\d{1,2})[:.](\d{2})\s*(?:utc|z|по utc)/.exec(t),reg=/ra[\s\-]?(\d{5})/.exec(t),land=/приле|прибы|посад/.test(t);
+  return {from:found.from,to:found.to,day:dm?+dm[1]:0,month:month,arr:tm&&land?+tm[1]*60+ +tm[2]:null,dep:tm&&!land&&/вылет/.test(t)?+tm[1]*60+ +tm[2]:null,
+    reg:reg?'RA-'+reg[1]:null,back:found.third||/обратно|разворот|эстафет/.test(t)};
+}
+function findReg(reg){var out=null;Object.keys(FLEET).forEach(function(k){FLEET[k].forEach(function(x){if(x[0]===reg)out={ac:k,row:x}})});return out}
+/* база -> A (если нужно), A -> B в заданный день, B -> A, A -> база */
+function planRoute(y,m,base,rt,day,fixed){
+  var M0=Date.UTC(y,m,1),D0=(day-1)*1440;
+  var wk=function(i){return (new Date(M0+i*864e5).getUTCDay()+6)%7};
+  var cands=function(a,b,home,nb,na){
+    var out=[];
+    legs(a,b,home,TYPE_LIST).forEach(function(r){for(var o=Math.floor(nb/1440);o<=Math.floor(na/1440);o++){
+      var t=o*1440+r.dep;if(t>=nb&&t<=na&&(!r.wd||r.wd.indexOf(wk(o))>=0))out.push({t:t,r:r,from:a,to:b});
+    }});
+    return out.sort(function(p,q){return p.t-q.t});
+  };
+  var arr=function(l){return l.t+l.r.blk},near=function(v,x){var d=Math.abs(v%1440-x);return Math.min(d,1440-d)};
+  var outs=cands(rt.from,rt.to,rt.from,D0,D0+1439);
+  if(rt.arr!==null)outs.sort(function(p,q){return near(arr(p),rt.arr)-near(arr(q),rt.arr)});
+  if(rt.dep!==null)outs.sort(function(p,q){return near(p.t,rt.dep)-near(q.t,rt.dep)});
+  var pos=base!==rt.from,steps=[];
+  if(pos)steps.push(function(){return cands(base,rt.from,base,D0-3*1440,D0-1).reverse()});
+  steps.push(function(s){return outs.filter(function(o){return !s.length||o.t>=arr(s[s.length-1])+720})});
+  if(rt.back){
+    steps.push(function(s){var o=s[s.length-1];return cands(rt.to,rt.from,rt.from,arr(o)+45,arr(o)+300).concat(cands(rt.to,rt.from,rt.from,arr(o)+720,arr(o)+4*1440))});
+    if(pos)steps.push(function(s){return cands(rt.from,base,base,arr(s[s.length-1])+720,arr(s[s.length-1])+3*1440)});
+  }else if(pos&&rt.to!==base)return null;
+  var mk=function(seq){return seq.map(function(l){return {dep:new Date(M0+l.t*60000).toISOString().slice(0,16),from:l.from,to:l.to,blk:l.r.blk,l:l}})};
+  var walk=function(seq){
+    if(seq.length===steps.length){var fl=mk(seq);return oneADay(fl,fixed)&&fl.every(function(f){return fixed.every(function(g){
+      return Date.parse(arrIso(f)+':00Z')+720*60000<=Date.parse(g.dep+':00Z')||Date.parse(f.dep+':00Z')>=Date.parse(arrIso(g)+':00Z')+720*60000})})?seq:null}
+    var list=steps[seq.length](seq).slice(0,8);
+    for(var i=0;i<list.length;i++){var r=walk(seq.concat([list[i]]));if(r)return r}
+    return null;
+  };
+  var seq=walk([]);if(!seq)return null;
+  var want=rt.reg&&findReg(rt.reg);
+  return seq.map(function(l){
+    var iso=new Date(M0+l.t*60000).toISOString().slice(0,16),main=(l.from===rt.from&&l.to===rt.to)||(l.from===rt.to&&l.to===rt.from);
+    var f={id:'f'+iso.replace(/\D/g,'')+l.from+l.to,dep:iso,no:'S7 '+l.r.no,from:l.from,to:l.to,ac:l.r.ac,blk:l.r.blk,st:'plan',real:1,man:1};
+    if(want&&main){f.ac=want.ac;f.reg=rt.reg}
+    return f;
+  });
+}
+function routeRequest(text,p){
+  var rt=p.route,base=S.settings.base,er=$('#rq-err'),day=rt.day||p.fday;
+  if(rt.month>=0){p.m=rt.month;p.y=now.getUTCFullYear()+(rt.month<now.getUTCMonth()?1:0)}
+  var mk=ymKey(p.y,p.m);
+  if(!day){er.textContent='Please give a date, e.g. "31 December"';return}
+  if(mk===todayStr.slice(0,7)&&day<=+todayStr.slice(8,10)){er.textContent='This date has already passed';return}
+  var same=monthReqs(mk).filter(function(q){return q.dest.indexOf(rt.to)>=0||(q.route&&q.route.from===rt.from&&q.route.to===rt.to)});
+  var sameId={};same.forEach(function(q){sameId[q.id]=1});
+  var M0=Date.UTC(p.y,p.m,1),all=allFlights();
+  var firm=all.filter(function(f){return !(sameId[f.req]&&f.dep.slice(0,10)>todayStr)&&(f.st==='done'||f.req||f.dep.slice(0,10)<=todayStr)});
+  var fl=planRoute(p.y,p.m,base,rt,day,firm);
+  var r={id:'r'+Date.now(),month:mk,text:text,vac:[],off:[],dest:[],drop:[],route:rt,fday:day,closed:true,status:'Выполнен',reply:''};
+  if(!fl){
+    r.status='Отклонён';r.reply='Поставить '+rt.from+' – '+rt.to+' на '+day+' число не вышло: нет подходящей цепочки рейсов с отдыхом 12 часов.';
+  }else{
+    var unbuilt=function(k){return k>todayStr.slice(0,7)&&!(S.settings.pub||{})[k]};
+    fl.forEach(function(f){f.req=r.id;if(unbuilt(f.dep.slice(0,7)))f.carry=1});
+    /* прежние ещё не выполненные просьбы об этом же маршруте больше не нужны */
+    (S.settings.req||[]).forEach(function(q){if(!q.closed&&q.status==='Принят'&&q.dest.some(function(c){return c===rt.from||c===rt.to})){q.dest=[];q.closed=true;q.status='Заменён';q.reply='Заменён новым запросом.'}});
+    /* заменяем прежние пожелания о том же направлении */
+    same.forEach(function(q){q.dest=q.dest.filter(function(c){return c!==rt.to});q.closed=true;q.status='Заменён';q.reply='Заменён новым запросом.'});
+    var days={};duties(fl).forEach(function(u){dutyDates(u).forEach(function(d){days[d]=1})});
+    var freed=[];
+    (S.settings.req||[]).forEach(function(q){['off','vac'].forEach(function(k){(q[k]||[]).slice().forEach(function(d){var ds=q.month+'-'+pad2(d);if(days[ds]){q[k].splice(q[k].indexOf(d),1);freed.push(+ds.slice(8));delete S.settings.marks[ds]}})})});
+    Object.keys(days).forEach(function(ds){delete S.settings.marks[ds];if(S.settings.amk)delete S.settings.amk[ds]});
+    var T=function(i){return Date.parse(i+':00Z')};
+    var clash=function(g){
+      var d={};duties(g).forEach(function(u){dutyDates(u).forEach(function(x){d[x]=1})});
+      return Object.keys(d).some(function(x){return days[x]})||g.some(function(a){return fl.some(function(b){return !(T(arrIso(a))+720*60000<=T(b.dep)||T(a.dep)>=T(arrIso(b))+720*60000)})});
+    };
+    var touched={};touched[mk]=1;fl.forEach(function(f){touched[f.dep.slice(0,7)]=1});
+    Object.keys(touched).concat(Object.keys(S.months)).forEach(function(k){
+      var list=S.months[k]||[];if(!list.length&&!touched[k])return;
+      var keep=[];
+      rotations(list).forEach(function(g){
+        var locked=g.some(function(f){return f.st==='done'})||g[0].dep.slice(0,10)<=todayStr,old=!locked&&g.some(function(f){return sameId[f.req]});
+        if(locked||(!old&&!clash(g)))keep=keep.concat(g);
+      });
+      var add=fl.filter(function(f){return f.dep.slice(0,7)===k});
+      if(add.length||keep.length!==list.length){S.months[k]=keep.concat(add).sort(byDep);saveMonth(k)}
+    });
+    var fm=function(f){return (+f.dep.slice(8,10))+' '+MON_G[+f.dep.slice(5,7)-1]+' '+f.no.replace(/^S7\s*/,'')+' '+f.from+'–'+f.to+' '+f.dep.slice(11,16)+'–'+arrIso(f).slice(11,16)};
+    r.reply='Поставлено (UTC): '+fl.map(fm).join('; ')+'.';
+    var main=fl.filter(function(f){return f.from===rt.from&&f.to===rt.to})[0];
+    if(rt.arr!==null&&Math.abs(+arrIso(main).slice(11,13)*60+ +arrIso(main).slice(14,16)-rt.arr)>15)r.reply+=' Ровно в '+pad2(Math.floor(rt.arr/60))+':'+pad2(rt.arr%60)+' прилететь нельзя: взял ближайший рейс.';
+    if(rt.reg)r.reply+=findReg(rt.reg)?' Борт '+rt.reg+'.':' Борта '+rt.reg+' в парке нет.';
+    if(base!==rt.from)r.reply+=' Ваша база '+base+', поэтому добавлены перелёты '+base+' – '+rt.from+' и обратно.';
+    if(freed.length)r.reply+=' Прежний выходной на '+freed.join(', ')+' число снят.';
+    var later=fl.filter(function(f){return f.carry})[0];
+    if(later)r.reply+=' Рейсы следующего месяца появятся в графике '+dmyS(pubStr(+later.dep.slice(0,4),+later.dep.slice(5,7)-1))+'.';
+    if(!unbuilt(mk))fillMarks(p.y,p.m);
+  }
+  S.settings.req=(S.settings.req||[]).concat([r]).slice(-10);
+  S.reqDraft='';saveSettings();render();toast('Request submitted',4000);
+}
+function reqPanel(ph,title){
+  var h='<div class="mgt">'+(title||'Crew planning')+'</div><div class="mgroup"><div class="aform rqf"><textarea id="rq-text" rows="4" maxlength="500" placeholder="'+(ph||'')+'">'+esc(S.reqDraft||'')+'</textarea>'+
+    '<div class="aerr" id="rq-err" role="alert"></div><button class="btn" data-act="reqsend">Submit request</button></div></div>';
+  return h;
+}
+function buildMonth(y,m,fromToday,auto){
+  var mk=ymKey(y,m),keep=(S.months[mk]||[]).filter(function(f){return f.st==='done'||f.man||(fromToday&&f.dep.slice(0,10)<todayStr)});
+  var am=S.settings.amk=S.settings.amk||{};Object.keys(am).forEach(function(k){if(k.slice(0,7)===mk){delete S.settings.marks[k];delete am[k]}});
+  var rq=applyReqs(y,m,keep.concat(allFlights().filter(function(f){return f.dep.slice(0,7)!==mk})),fromToday?+todayStr.slice(8,10)+1:1);keep=keep.concat(rq.added);
+  var busy=keep.map(function(f){return +f.dep.slice(8,10)});
+  var mm=S.settings.marks||{};Object.keys(mm).forEach(function(k){if(k.slice(0,7)===mk&&mm[k]!=='OFF')busy.push(+k.slice(8,10))});
+  var gs=S.settings;if(fromToday)gs=Object.assign({},S.settings,{start:Math.max(auto?1:(+S.settings.start||1),+todayStr.slice(8,10))});else if(auto)gs=Object.assign({},S.settings,{start:1});
+  var avoid={};monthReqs(mk).forEach(function(r){(r.drop||[]).forEach(function(c){avoid[c]=1})});
+  gs=Object.assign({},gs,{block:rq.block,avoid:avoid});
+  var others=keep.concat(allFlights().filter(function(f){return f.dep.slice(0,7)!==mk}));
+  var res=generate(y,m,gs,busy,others);
+  if(!res){var tp={};TYPE_LIST.forEach(function(t){tp[t]=true});
+    res=generate(y,m,Object.assign({},gs,{scope:'all',types:tp}),busy,others);
+    if(res){S.settings.scope='all';S.settings.types=tp;saveSettings();toast('Destination and type filters reset: no flights matched them',7000)}}
+  if(!res)return null;
+  S.months[mk]=keep.concat(res).sort(byDep);saveMonth(mk);fillMarks(y,m);return res;
+}
+function autoRoster(){
+  var ty=now.getUTCFullYear(),tm=now.getUTCMonth(),made=[],fixed=0;
+  [[ty,tm],[tm===11?ty+1:ty,(tm+1)%12]].forEach(function(p,i){
+    var mk=ymKey(p[0],p[1]);
+    var cur0=S.months[mk]||[];
+    if(cur0.length&&thin(p[0],p[1])){fixed=3;cur0=S.months[mk]||[]}
+    if(cur0.length&&i===0&&!cur0.some(function(f){return f.dep.slice(0,10)>=todayStr})&&new Date(Date.UTC(p[0],p[1]+1,0)).getUTCDate()-now.getUTCDate()>=2){
+      var r0=buildMonth(p[0],p[1],true,true);if(r0&&r0.length){fixed=2;S.settings.pub=S.settings.pub||{};S.settings.pub[mk]=S.settings.pub[mk]||todayStr}}
+    if((S.months[mk]||[]).some(function(f){return !f.carry})){var ad=S.settings.amDone=S.settings.amDone||{};if(!ad[mk]){fillMarks(p[0],p[1]);fixed=fixed||1}return}
+    if(i===1&&todayStr<pubStr(p[0],p[1]))return;
+    var r=buildMonth(p[0],p[1],false,true);
+    if(!r)toast('No flights from base '+S.settings.base+'. Contact the administrator.',7000);
+    if(r&&r.length){S.settings.pub=S.settings.pub||{};S.settings.pub[mk]=pubStr(p[0],p[1]);made.push(mk)}
+  });
+  if(made.length){S.settings.newPub=made[made.length-1];saveSettings();toast('Roster published')}else if(fixed)toast(fixed===3?'Roster rebuilt: one rotation per day':fixed===2?'Roster filled to the end of the month':'Duties and days off assigned')
+}
+
+var DEF=JSON.parse(JSON.stringify(S.settings));
+var AUTH={accounts:{},kind:'local',db:null,uid:null};
+function rnd(n){var a=new Uint8Array(n);try{crypto.getRandomValues(a)}catch(e){for(var i=0;i<n;i++)a[i]=Math.floor(Math.random()*256)}return Array.from(a).map(function(x){return x.toString(16).padStart(2,'0')}).join('')}
+async function hashPw(pw,salt){
+  try{var enc=new TextEncoder(),k=await crypto.subtle.importKey('raw',enc.encode(pw),'PBKDF2',false,['deriveBits']);
+    var bits=await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:enc.encode(salt),iterations:100000},k,256);
+    return Array.from(new Uint8Array(bits)).map(function(x){return x.toString(16).padStart(2,'0')}).join('')}
+  catch(e){return 'h'+h32(salt+pw)+h32(pw+salt+'x')}
+}
+async function connect(){
+  try{var cl=window.claude;
+    if(cl){var db=await cl.use('db'),user=await cl.use('user'),uid=user?await user.id():null;
+      if(db&&uid){AUTH.db=db;AUTH.uid=uid;AUTH.kind='db'}}}catch(e){}
+}
+async function loadAuth(){
+  var a=null;
+  if(AUTH.kind==='db'){try{
+    var tmo=new Promise(function(_,rej){setTimeout(function(){rej(new Error('timeout'))},10000)});
+    var sn=await Promise.race([AUTH.db.doc('data/users/'+AUTH.uid+'/auth').get(),tmo]);a=sn.exists?cl(sn.data()):null}catch(e){}}
+  if(!a){try{a=JSON.parse(localStorage.getItem('crewsim.auth')||'null')}catch(e){}}
+  AUTH.accounts=(a&&a.accounts)||{};
+  var ids=Object.keys(AUTH.accounts);
+  if(ids.length&&!ids.some(function(k){return AUTH.accounts[k].admin})){var ad=ids.filter(function(k){return AUTH.accounts[k].legacy})[0]||ids[0];AUTH.accounts[ad].admin=true;saveAuth()}
+}
+function saveAuth(){
+  var a={accounts:AUTH.accounts};
+  try{localStorage.setItem('crewsim.auth',JSON.stringify(a))}catch(e){}
+  if(AUTH.kind==='db')queue(function(){return AUTH.db.doc('data/users/'+AUTH.uid+'/auth').set(a)});
+}
+async function boot(cid){
+  var acc=AUTH.accounts[cid];if(!acc)return;
+  S.user={id:cid,name:acc.name||cid};S.months={};S.settings=JSON.parse(JSON.stringify(DEF));S.status='loading';S.tab='sched';S.fid=null;S.delArm=false;
+  var fresh=false;
+  if(AUTH.kind==='db'){var prof=AUTH.db.doc('data/users/'+AUTH.uid+'/'+(acc.legacy?'profile':'profile_'+cid));B={kind:'db',prof:prof,col:prof.collection('months')}}
+  else{B={kind:'memory'};try{localStorage.getItem('crewsim.v1');B={kind:'local',lkey:acc.legacy?'crewsim.v1':'crewsim.v1.'+cid}}catch(e){}}
+  render();
+  try{
+    if(B.kind==='db'){
+      var tmo=new Promise(function(_,rej){setTimeout(function(){rej(new Error('timeout'))},10000)});
+      var res=await Promise.race([Promise.all([B.prof.get(),B.col.get()]),tmo]);
+      var ps=res[0],qs=res[1],sv=ps.exists&&ps.data().settings;
+      if(sv)mergeSettings(sv);else fresh=true;
+      qs.docs.forEach(function(d){S.months[d.id]=cl(d.data().flights||[])});
+    }else if(B.kind==='local'){
+      var raw=null;try{raw=JSON.parse(localStorage.getItem(B.lkey)||'null')}catch(e){}
+      if(raw){if(raw.settings)mergeSettings(raw.settings);S.months=raw.months||{}}else fresh=true;
+    }
+    S.status='ready';
+    Object.keys(S.months).forEach(function(k){
+      var a=S.months[k],b=a.filter(function(f){return f.real&&!/^S7\s*[46]/.test(f.no)});
+      if(b.length!==a.length){S.months[k]=b;saveMonth(k)}
+    });
+  }catch(e){S.status='error'}
+  try{if(S.status==='ready'){
+    if(fresh){S.settings.base=acc.base||'DME';saveSettings()}
+    if(!S.settings.patv2){S.settings.patv2=1;S.settings.pattern='free';saveSettings()}
+    autoRoster();
+  }}catch(e){toast('Auto-roster failed: '+(e&&e.message||e))}
+  S.scrollTo=todayStr;
+  render();
+}
+async function init(){
+  render();
+  await connect();await loadAuth();
+  var sess=null;try{sess=localStorage.getItem('crewsim.sess')}catch(e){}
+  if(sess&&AUTH.accounts[sess]){boot(sess);return}
+  S.status='auth';render();
+}
+function viewAuth(){
+  var logo='<div class="alogo2"><svg viewBox="0 0 24 24"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg><b>Crew Sim</b><span>A320 Family · simulator</span></div>';
+  var foot='<div class="afoot"><span>Training simulator, version 77. Not affiliated with any airline or its apps.</span></div>';
+  if(S.status==='loading')return '<div class="auth">'+logo+'<div class="note" style="text-align:center">Loading…</div></div>'+foot;
+  var first=!Object.keys(AUTH.accounts).length,base=S.authBase||'DME',f='';
+  if(first){
+    f+='<div class="note" style="text-align:center">First launch. Create the administrator profile; you can add more later in More → Admin.</div>';
+    f+='<div class="af"><input id="au-name" aria-label="Name" maxlength="30" autocomplete="off" placeholder="Name (optional)"></div>';
+    f+='<div class="af"><input id="au-id" aria-label="Crew ID" maxlength="12" autocapitalize="characters" autocomplete="username" placeholder="Crew ID (3–12 letters or digits)"></div>';
+    f+='<div class="af"><div class="pw"><input id="au-pw" type="password" aria-label="Password" autocomplete="new-password" placeholder="Password (min. 6 characters)"><button type="button" class="eye" data-act="pwtog" aria-label="Show password"><svg viewBox="0 0 24 24"><path d="M2 12s3.600-7 10-7 10 7 10 7-3.600 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div></div>';
+    f+='<div class="af"><input id="au-pw2" type="password" aria-label="Repeat password" autocomplete="new-password" placeholder="Repeat password"></div>';
+    f+='<div class="seg" id="au-base"><button data-act="authbase" data-v="DME" class="'+(base==='DME'?'on':'')+'">Domodedovo DME</button><button data-act="authbase" data-v="OVB" class="'+(base==='OVB'?'on':'')+'">Tolmachevo OVB</button></div>';
+    f+='<div class="aerr" id="au-err" role="alert"></div><button class="lbtn on" data-act="register">Create profile</button>';
+  }else{
+    f+='<div class="af"><input id="au-id" aria-label="Crew ID" maxlength="12" autocapitalize="characters" autocomplete="username" placeholder="Crew ID"></div>';
+    f+='<div class="af"><div class="pw"><input id="au-pw" type="password" aria-label="Password" autocomplete="current-password" placeholder="Password"><button type="button" class="eye" data-act="pwtog" aria-label="Show password"><svg viewBox="0 0 24 24"><path d="M2 12s3.600-7 10-7 10 7 10 7-3.600 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div></div>';
+    f+='<div class="arow"><label class="chk"><input id="au-keep" type="checkbox" checked> Keep me logged in.</label><button class="linkb" data-act="forgot">Forgot Password?</button></div>';
+    f+='<div class="aerr" id="au-err" role="alert"></div><button class="lbtn on" data-act="login">Log In</button>';
+  }
+  return '<div class="auth">'+logo+'<div class="afs">'+f+'</div></div>'+foot;
+}
+function mrow(ic,label,val){return '<div class="mrow"><span class="mic"><svg viewBox="0 0 24 24">'+ic+'</svg></span><span class="ml">'+label+'</span><span class="mv">'+val+'</span></div>'}
+var IC={base:'<path d="M12 21s7-6.2 7-11.500a7 7 0 0 0-14 0C5 14.800 12 21 12 21z"/><circle cx="12" cy="9.500" r="2.500"/>',
+  plane:'<path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/>',
+  cal:'<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M8 3v4M16 3v4"/>',
+  clock:'<circle cx="12" cy="12" r="8.500"/><path d="M12 7v5l3.500 2"/>',
+  users:'<circle cx="9" cy="8" r="3.500"/><path d="M2.500 20c0-3.600 2.900-5.500 6.500-5.500s6.500 1.900 6.500 5.500M16 4.800a3.500 3.500 0 0 1 0 6.400M18 14.800c2.200.7 3.500 2.400 3.500 5.200"/>'};
+function profilePanel(){
+  var u=S.user||{},me=AUTH.accounts[u.id]||{},base=S.settings.base;
+  var tm=now.getUTCMonth(),ty=now.getUTCFullYear(),nm=(tm+1)%12,ny=tm===11?ty+1:ty,pd=pubStr(ny,nm);
+  return '<div class="phero"><div class="pava">'+esc((u.name||u.id||'?').trim().charAt(0).toUpperCase())+'</div><div class="pname">'+esc(u.name||u.id||'')+'</div>'+
+    '<div class="psub">Crew ID '+esc(u.id||'')+'</div><div class="ptags"><span>'+esc(base)+'</span><span>A320 Family</span>'+(me.admin?'<span>Admin</span>':'')+'</div></div>'+
+    '<div class="mgt">Service</div><div class="mgroup">'+
+      mrow(IC.base,'Base',base==='OVB'?'Tolmachevo OVB':'Domodedovo DME')+
+      mrow(IC.plane,'Fleet','A319 · A320 · A321')+
+      mrow(IC.cal,MONTHS[nm]+' roster',todayStr>=pd?'published':'due '+dmyS(pd).slice(0,5))+
+      mrow(IC.clock,'Time','UTC')+'</div>';
+}
+function adminPanel(){
+  var me=AUTH.accounts[S.user.id];if(!me||!me.admin)return '';
+  var ids=Object.keys(AUTH.accounts).sort();
+  var head='<div class="mgt">Management</div><div class="mgroup"><button class="mrow" data-act="admopen" aria-expanded="'+!!S.admOpen+'"><span class="mic"><svg viewBox="0 0 24 24">'+IC.users+'</svg></span><span class="ml">Admin</span><span class="mv">'+ids.length+' <i class="chev'+(S.admOpen?' op':'')+'">›</i></span></button>';
+  if(!S.admOpen)return head+'</div>';
+  var rows=ids.map(function(id){
+    var a=AUTH.accounts[id],self=id===S.user.id;
+    var ed=S.admEdit===id?'<div class="aform"><input id="ad-npw" class="ain" type="text" placeholder="New password" autocomplete="off"><button class="btn" data-act="admsetpw" data-id="'+id+'">Save</button></div>':'';
+    return '<div class="urow"><span class="uava">'+esc((a.name||id).charAt(0).toUpperCase())+'</span><span class="uinfo"><b>'+esc(a.name||id)+'</b><small>'+esc(id)+' · '+esc(a.base||'DME')+(a.admin?' · admin':'')+'</small></span>'+
+      '<span class="uact"><button class="linkb" data-act="admpw" data-id="'+id+'">password</button>'+(self?'':'<button class="linkb red" data-act="admdel" data-id="'+id+'">'+(S.admDel===id?'sure?':'delete')+'</button>')+'</span></div>'+ed;
+  }).join('');
+  return head+rows+'<div class="aform"><div class="mgt">New profile</div>'+
+    '<input id="ad-id" class="ain" maxlength="12" autocapitalize="characters" placeholder="Crew ID (3–12 characters)" autocomplete="off">'+
+    '<input id="ad-name" class="ain" maxlength="30" placeholder="Name (optional)" autocomplete="off">'+
+    '<input id="ad-pw" class="ain" type="text" placeholder="Password (min. 6 characters)" autocomplete="off">'+
+    '<div class="seg" id="ad-base"><button data-act="admbase" data-v="DME" class="'+((S.admBase||'DME')==='DME'?'on':'')+'">DME</button><button data-act="admbase" data-v="OVB" class="'+(S.admBase==='OVB'?'on':'')+'">OVB</button></div>'+
+    '<div class="aerr" id="ad-err" role="alert"></div><button class="btn" data-act="admadd">Add profile</button></div></div>';
+}
+function accountPanel(){
+  return '<button class="mlogout" data-act="logout">Log out</button><button class="mdel" data-act="delacc">'+(S.delArm?'Tap again to delete':'Delete profile')+'</button>'+
+    (S.delArm?'<div class="mfootnote">This removes the roster and settings of this profile. It cannot be undone.</div>':'')+
+    '<div class="mfootnote">Crew Sim · version 77<br>Unofficial tool for flight simulators, not affiliated with any airline. Next month’s roster is published between the 25th and 30th. Reporting is 1 hour before departure, debriefing 20 minutes after arrival.</div>';
+}
+function authErr(t){var el=$('#au-err');if(el)el.textContent=t}
+function doLogout(){
+  S.user=null;S.months={};S.settings=JSON.parse(JSON.stringify(DEF));S.fid=null;S.tab='sched';S.delArm=false;B={kind:'memory'};
+  try{localStorage.removeItem('crewsim.sess')}catch(e){}
+  S.status='auth';render();window.scrollTo(0,0);
+}
+function cl(o){return o==null?o:JSON.parse(JSON.stringify(o))}
+function mergeSettings(sv){sv=cl(sv);sv.pub=Object.assign({},S.settings.pub,sv.pub||{});sv.marks=Object.assign({},S.settings.marks,sv.marks||{});var t=Object.assign({},S.settings.types,sv.types||{});Object.assign(S.settings,sv);S.settings.types=t}
+function allFlights(){var a=[];Object.keys(S.months).forEach(function(k){a=a.concat(S.months[k])});return a.sort(byDep)}
+function findFlight(id){var all=allFlights();for(var i=0;i<all.length;i++)if(all[i].id===id)return all[i]}
+function dayFlights(ds){return (S.months[ds.slice(0,7)]||[]).filter(function(f){return f.dep.slice(0,10)===ds}).sort(byDep)}
+function nextFlight(){var n=new Date().toISOString().slice(0,16),a=allFlights();
+  for(var i=0;i<a.length;i++)if(a[i].st==='plan'&&a[i].dep>=n)return a[i]}
+
+/* ---------- представления ---------- */
+var IN=function(h){return '<div class="in">'+h+'</div>'};
+function banner(){
+  if(S.status==='error')return '<div class="banner err">Could not load saved data. Changes are not being saved, please reload the page.</div>';
+  if(S.status==='ready'&&B.kind==='memory')return '<div class="banner err">Saving is unavailable: the roster will be lost when you close the page.</div>';
+  return '';
+}
+function barHTML(){
+  var t={sched:'Schedule',flight:'Duty Details',routes:'Routes',more:'More'}[S.tab];
+  var left=S.tab==='flight'?'<button class="bb back" data-act="back" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg><span>Back</span></button>':'';
+  if(S.tab==='more'){if(S.moreSub){left='<button class="bb back" data-act="codesback" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg><span>Back</span></button>';t=moreTitle(S.moreSub)}
+    else{left='<span class="burger" aria-hidden="true"></span>';t=''}}
+  return left+'<h1>'+(S.tab==='sched'?'':t)+'</h1>'+(S.tab==='sched'?'<span class="utc">All Times in UTC</span>':'');
+}
+function prevLoc(){
+  var mk=ymKey(S.y,S.m),all=allFlights(),loc=null;
+  for(var i=0;i<all.length;i++){if(all[i].dep.slice(0,7)<mk)loc=all[i].to;else break}
+  return loc||S.settings.base;
+}
+function frow(f){
+  return '<button class="fr'+(f.st==='done'?' dn':'')+'" data-act="open" data-id="'+f.id+'"><span class="fn">'+f.no.replace(/^S7\s*/,'')+'</span>'+
+    '<span class="fm"><span>'+hhmm(f.dep)+'</span><b>'+f.from+'</b><b>'+f.to+'</b><span>'+hhmm(arrIso(f))+'</span></span>'+
+    '<span class="ff">'+(f.st==='done'?'✓':'')+'</span></button>';
+}
+/* правило: в один день только один разворот (туда и обратно) */
+function duties(list){
+  var out=[],cur=null;
+  list.slice().sort(byDep).forEach(function(f){
+    if(cur){var last=cur[cur.length-1];if((Date.parse(f.dep+':00Z')-Date.parse(arrIso(last)+':00Z'))/60000<=300){cur.push(f);return}}
+    cur=[f];out.push(cur);
+  });
+  return out;
+}
+function dutyDates(u){var d={};d[shift(u[0].dep,-60).slice(0,10)]=1;u.forEach(function(f){d[f.dep.slice(0,10)]=1});return Object.keys(d)}
+function oneADay(add,others){
+  var used={};
+  duties(others).forEach(function(u){dutyDates(u).forEach(function(d){used[d]=1})});
+  return duties(add).every(function(u){
+    if(u.length>2||(u.length===2&&!(u[1].from===u[0].to&&u[1].to===u[0].from)))return false;
+    var ds=dutyDates(u);if(ds.some(function(d){return used[d]}))return false;
+    ds.forEach(function(d){used[d]=1});return true;
+  });
+}
+function rotations(list){
+  var base=S.settings.base,groups=[],g=null;
+  list.slice().sort(byDep).forEach(function(f){if(!g||f.from===base){g=[];groups.push(g)}g.push(f);if(f.to===base)g=null});
+  return groups;
+}
+/* снимает из будущего графика лишние поездки; рейсы по запросам имеют приоритет */
+function thin(y,m){
+  var mk=ymKey(y,m),list=S.months[mk]||[],kept=allFlights().filter(function(f){return f.dep.slice(0,7)!==mk}),rest=[];
+  rotations(list).forEach(function(g){
+    if(g.some(function(f){return f.st==='done'})||g[0].dep.slice(0,10)<=todayStr)kept=kept.concat(g);else rest.push(g);
+  });
+  var pr=function(g){return g.some(function(f){return f.req})?0:1};
+  rest.sort(function(a,b){return pr(a)-pr(b)||byDep(a[0],b[0])});
+  var dropped=0;
+  rest.forEach(function(g){if(oneADay(g,kept))kept=kept.concat(g);else dropped++});
+  if(dropped){S.months[mk]=kept.filter(function(f){return f.dep.slice(0,7)===mk}).sort(byDep);saveMonth(mk);adjustMonth(y,m);saveSettings()}
+  return dropped;
+}
+function dutyList(){
+  var all=allFlights().slice().sort(byDep),out=[],cur=null;
+  all.forEach(function(f){
+    if(cur){var last=cur.fl[cur.fl.length-1],gap=(Date.parse(f.dep+':00Z')-Date.parse(arrIso(last)+':00Z'))/60000;
+      if(gap<=300){cur.fl.push(f);return}}
+    cur={fl:[f]};out.push(cur)});
+  out.forEach(function(u){u.rep=shift(u.fl[0].dep,-60);u.deb=shift(arrIso(u.fl[u.fl.length-1]),20);u.day=u.rep.slice(0,10)});
+  return out;
+}
+function dayMark(iso,day){var n=Math.round((Date.parse(iso.slice(0,10)+'T00:00:00Z')-Date.parse(day+'T00:00:00Z'))/864e5);return n>0?'<sup>+'+n+'</sup>':''}
+function dmy(iso){return iso.slice(8,10)+'/'+iso.slice(5,7)+'/'+iso.slice(0,4)+' '+iso.slice(11,16)}
+function drow(f,day){
+  return '<button class="fr'+(f.st==='done'?' dn':'')+'" data-act="open" data-id="'+f.id+'"><span class="fn">'+f.no.replace(/^S7\s*/,'')+'</span>'+
+    '<span class="fm"><span>'+hhmm(f.dep)+dayMark(f.dep,day)+'</span><b>'+f.from+'</b><b>'+f.to+'</b><span>'+hhmm(arrIso(f))+dayMark(arrIso(f),day)+'</span></span>'+
+    '<span class="ff">'+(f.st==='done'?'✓':'')+'</span></button>';
+}
+/* смотреть можно только текущий месяц и уже опубликованные будущие; прошлые закрыты */
+function monthOpen(y,m){
+  var idx=y*12+m,cur=now.getUTCFullYear()*12+now.getUTCMonth(),has=(S.months[ymKey(y,m)]||[]).length>0;
+  if(idx===cur)return true;
+  return idx>cur&&has&&todayStr>=pubStr(y,m);
+}
+function shiftMonth(k){var t=S.y*12+S.m+k;return [Math.floor(t/12),t%12]}
+function viewSched(){
+  if(!monthOpen(S.y,S.m)){S.y=now.getUTCFullYear();S.m=now.getUTCMonth()}
+  var pm=shiftMonth(-1),nm=shiftMonth(1),cur=now.getUTCFullYear()*12+now.getUTCMonth();
+  var mk=ymKey(S.y,S.m),list=S.months[mk]||[],by={},nd=new Date(Date.UTC(S.y,S.m+1,0)).getUTCDate();
+  list.forEach(function(f){var d=f.dep.slice(0,10);(by[d]=by[d]||[]).push(f)});
+  var loc=prevLoc(),h=banner(),pu=S.settings.pub||{},np=S.settings.newPub;
+  if(np&&(S.months[np]||[]).length)h+='<div class="banner ok">Roster published: '+MONTHS[+np.slice(5,7)-1]+' '+np.slice(0,4)+' <button class="linkb" data-act="openpub">Open</button> <button class="linkb" data-act="hidepub">Hide</button></div>';
+  if(!list.length)h+='<div class="hint"><div>No roster for this month.</div></div>';
+  h+=(monthOpen(pm[0],pm[1])?'<button class="loadbtn" data-act="prev">Load previous period</button>':'')+'<div class="mon">'+['January','February','March','April','May','June','July','August','September','October','November','December'][S.m]+'</div>';
+  h+='<div class="utcnote">All Times in UTC</div>';
+  if(list.length&&pu[mk])h+='<div class="utcnote">'+(pu[mk]==='man'?'Roster: built manually':'Roster published '+dmyS(pu[mk]))+'</div>';
+  var duties=dutyList(),byDay={},blankDay='';
+  duties.forEach(function(u,i){u.i=i;(byDay[u.day]=byDay[u.day]||[]).push(u)});
+  
+  for(var d=1;d<=nd;d++){
+    var ds=mk+'-'+pad2(d),us=byDay[ds]||[];
+    h+='<div class="dh'+(ds===todayStr?' today':'')+'" id="d-'+ds+'"><span class="dd">'+pad2(d)+'</span><span class="dw">'+['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][new Date(ds+'T00:00:00Z').getUTCDay()]+'</span></div>';
+    if(us.length){
+      us.forEach(function(u){
+        var past=u.day<todayStr||u.fl.every(function(f){return f.st==='done'});
+        h+='<div class="card duty'+(past?' past':'')+'"><div class="rt">Reporting time : '+hhmm(u.rep)+'</div>'+u.fl.map(function(f){return drow(f,u.day)}).join('')+'<div class="rt">Debriefing time : '+hhmm(u.deb)+dayMark(u.deb,u.day)+'</div></div>';
+        var last=u.fl[u.fl.length-1],nx=duties[u.i+1];
+        loc=last.to;
+        if(u.deb.slice(0,10)>u.day)blankDay=u.deb.slice(0,10);
+        if(nx&&last.to!==S.settings.base){
+          var rest=Math.round((Date.parse(nx.rep+':00Z')-Date.parse(u.deb+':00Z'))/60000);
+          h+='<div class="card hotel"><div class="ht">HOTEL '+last.to+'</div><div class="sm">'+dmy(shift(u.deb,25))+'</div><div class="rest">Rest : '+hm(rest).replace(/^(\d):/,'0$1:')+' ('+dmy(shift(nx.rep,-25))+')</div></div>';
+        }
+      });
+    }else if(blankDay===ds&&!(S.settings.marks||{})[ds])h+='<div class="card off blank"><div class="ot">Blank Day</div></div>';
+    else h+=offCard(ds,loc);
+  }
+  if(monthOpen(nm[0],nm[1]))h+='<button class="loadbtn" data-act="next">Load next period</button>';
+  else if(nm[0]*12+nm[1]>cur&&todayStr<pubStr(nm[0],nm[1]))h+='<div class="utcnote nopub">'+MONTHS[nm[1]]+' roster will be out on '+dmyS(pubStr(nm[0],nm[1]))+'</div>';
+  return IN(h);
+}
+var CODES=[['AVLB','AVAILABLE','d'],['ADTY','AIRPORT DUTY','d'],['HDTY','HOME DUTY','d'],['OFF','DAY OFF','o'],['ROFF','REQUESTED DAY OFF','o'],['WOFF','WEB REQUESTED OFF','o'],['MEDF','MEDICAL','r'],['LVE','LEAVE','o'],['SBY','HOME STANDBY','d'],['ASBY','AIRPORT STANDBY','d'],['DO','DAY OFF','o'],['GDO','GUARANTEED DAY OFF','o'],['VAC','VACATION','o'],['SCK','SICK','r'],['SIC','SICK','r'],['TRG','TRAINING','d'],['SIM','SIMULATOR','d'],['REC','RECURRENT TRAINING','d'],['DHD','DEADHEAD','d'],['POS','POSITIONING','d']];
+var CODEMAP={};CODES.forEach(function(c){CODEMAP[c[0]]=c});
+/* справочник: [коды, название, пояснение] */
+var GLOSS=[
+['Flying and duty time','d',[
+ ['FLT','FLIGHT','Performing a scheduled or charter flight as part of the crew.'],
+ ['DH DHD','DEADHEAD','Crew travelling as passengers: to the start of a layover rotation or back to base.'],
+ ['POS','POSITIONING','Moving the crew to where the duty starts.'],
+ ['SBY STBY','STANDBY','Standby: on duty at home or at the airport, ready to fly.'],
+ ['HSBY','HOME STANDBY','Home standby.'],
+ ['ASBY','AIRPORT STANDBY','Airport standby.'],
+ ['HDTY','HOME DUTY','Duty at home.'],
+ ['ADTY','AIRPORT DUTY','Duty at the airport.'],
+ ['DUT','DUTY','Ground duty or administrative tasks.'],
+ ['AVL AVLB','AVAILABLE TO FLY','Available for flying.'],
+ ['WTF','WILLING TO FLY','Volunteered to fly on a day off or during leave.']]],
+['Days off and rest','o',[
+ ['OFF DO','DAY OFF','Scheduled day off.'],
+ ['RDO','REQUESTED DAY OFF','Day off at crew request.'],
+ ['ROFF','REQUESTED DAY OFF','Requested day off.'],
+ ['WOFF','WEB REQUESTED OFF','Day off requested online.'],
+ ['GDO','GUARANTEED DAY OFF','Guaranteed day off; cannot be moved without crew consent.'],
+ ['REST','REST','Mandatory rest before or after flights, including on layover.'],
+ ['LAY','LAYOVER','Layover: waiting for the return flight, hotel provided.']]],
+['Simulator, training and checks','d',[
+ ['SIM FTD','SIMULATOR','Simulator training.'],
+ ['TRG','TRAINING','Training.'],
+ ['GND GS','GROUND SCHOOL','Ground school or courses.'],
+ ['REC','RECURRENT TRAINING','Recurrent training to keep qualifications.'],
+ ['CRM','CREW RESOURCE MANAGEMENT','Crew resource management training.'],
+ ['SEP','SAFETY AND EMERGENCY','Safety and emergency procedures training.'],
+ ['CKR CHK','CHECK RIDE','Flight or simulator check.'],
+ ['LC','LINE CHECK','Line check with an instructor.'],
+ ['CUG','CAPTAIN UPGRADE','Captain upgrade training.']]],
+['Leave, medical and other','r',[
+ ['VAC AL','VACATION','Annual paid leave.'],
+ ['LVE','LEAVE','Leave.'],
+ ['SICK SL SCK SIC','SICK LEAVE','Sick leave.'],
+ ['MED VLC MEDF','MEDICAL','Medical board or check-up.'],
+ ['UNF','UNFIT FOR DUTY','Unfit to fly due to health or fatigue.'],
+ ['FTG','FATIGUED','Removal from duty or rest due to fatigue.'],
+ ['LOA','LEAVE OF ABSENCE','Unpaid leave.'],
+ ['BRV','BEREAVEMENT LEAVE','Compassionate leave.'],
+ ['FCL FTC','FAILED TO CHECK-IN/OUT','Missed check-in or check-out on duty.']]]
+];
+GLOSS.forEach(function(g){g[2].forEach(function(e){e[0].split(' ').forEach(function(k){if(!CODEMAP[k]){CODEMAP[k]=[k,e[1],g[1]];CODES.push(CODEMAP[k])}})})});
+var BOOK='<path d="M4 5a2 2 0 0 1 2-2h13v15H6a2 2 0 0 0-2 2z"/><path d="M4 20a2 2 0 0 0 2 1h13v-3M8 7h7"/>';
+function codesRow(){
+  return '<div class="mgt">Help</div><div class="mgroup"><button class="mrow" data-act="codes"><span class="mic"><svg viewBox="0 0 24 24">'+BOOK+'</svg></span><span class="ml">Duty codes</span><span class="mv">'+CODES.length+'<i class="chev">›</i></span></button></div>';
+}
+function codesPage(){
+  return ''+GLOSS.map(function(g){
+    return '<div class="mgt">'+g[0]+'</div><div class="mgroup">'+g[2].map(function(e){
+      return '<div class="grow"><span class="gcode gc-'+g[1]+'">'+e[0].split(' ').join('<br>')+'</span><span class="gtx"><b>'+e[1]+'</b><small>'+e[2]+'</small></span></div>';
+    }).join('')+'</div>';
+  }).join('');
+}
+function offCard(ds,loc){
+  var mk=S.settings.marks||{},code=mk[ds],c=code&&CODEMAP[code];
+  var title=(c?c[0]:'OFF')+' - '+(c?c[1]:'DAY OFF');
+  var sub='Location: '+loc;
+  var cls='card off tap'+(c?' k'+c[2]:'');
+  if(code==='AVL')code='AVLB';
+  if(['AVLB','ADTY','HDTY','SBY','ASBY','STBY','HSBY','DUT'].indexOf(code)>=0){
+    var b=S.settings.base,rep0=code==='AVLB'?'':'<div class="rt">Reporting time : 0600</div>',deb0=code==='AVLB'?'':'<div class="rt">Debriefing time : 1800</div>';
+    var row=code==='AVLB'?'<span class="cd">AVLB</span> <b>'+loc+'</b> <b>'+loc+'</b>':'<span class="cd">'+code+'</span> 0600 <b>'+loc+'</b> <b>'+loc+'</b> 1800';
+    return '<div class="card duty sb"><div class="offhit">'+rep0+'<div class="sbrow">'+row+'</div>'+deb0+'</div></div>';
+  }
+  return '<div class="'+cls+'"><div class="offhit"><div class="ot">'+title+'</div><div class="sm">'+sub+'</div></div></div>';
+}
+function nextDutyHTML(){
+  var nowIso=new Date().toISOString().slice(0,16),u=null;
+  dutyList().some(function(x){if(x.rep>=nowIso&&x.fl.some(function(f){return f.st==='plan'})){u=x;return true}});
+  if(!u)return '';
+  var r=u.rep;
+  return '<button class="nextduty" data-act="open" data-id="'+u.fl[0].id+'">Next Duty : '+u.fl[0].no.replace(/^S7\s*/,'')+' Reporting '+r.slice(11,16)+' '+r.slice(8,10)+'/'+r.slice(5,7)+'/'+r.slice(0,4)+'</button>';
+}
+var GEO={land:[
+"-5.5,35.9 -6.3,36.8 -7.9,37 -9,37 -9.5,38.7 -8.8,41 -9.3,43 -7.5,43.8 -1.8,43.4 -1.3,46 -2.2,47.2 -4.6,47.9 -4.7,48.6 -1.6,48.6 -1.1,49.7 1.1,49.9 1.9,51 3.2,51.3 4.2,52 4.7,53 6.8,53.4 8.1,53.6 8.7,54 8.1,55.5 8.2,56.8 10,57.7 10.6,57.2 10.3,56 9.9,55.2 9.5,54.8 10.9,54 12.1,54.2 14.2,53.9 16.3,54.5 18.6,54.7 19.9,54.4 21.2,55.3 21,56.9 23.4,56.8 24.3,57.4 24.4,58.4 23.5,59.2 25.5,59.6 28,59.5 30.2,59.9 28.5,60.4 25,60.2 23,59.9 21.3,60.5 21.5,61.8 21.4,63 23,64.3 25.2,65.1 25.4,65.6 22,65.6 21.4,64.7 19.5,63.4 17.4,62 17.2,60.7 18.8,60 18.9,59.3 17.2,58.6 16.6,57.2 16.3,56.2 14.6,55.4 13,55.4 12.7,56.3 11.9,57.6 11.2,59 10.5,59.8 10,59 8.5,58.1 6.8,58 5.7,59 5,60.5 5,61.8 6,62.5 8,63.2 10.5,64.2 12.5,65.8 14.5,67.5 16.5,68.5 18.5,69.6 21.5,70.2 25,71.1 28.5,71.1 31,70.2 33,69.3 36,69.1 40,67.8 41,66.7 44,66.3 43.7,68.2 46.5,68 49,67.7 52,68.4 54.5,68.3 58,68.5 60,69.8 64,69.5 66,69.3 67,70.6 68,72.5 71,73 73.5,72.5 74,72.3 80,72.3 80.5,73.5 87,75 95,76.1 104.5,77.7 113,73.8 120,73 127,72.3 131,71 140,72.5 150,71.5 160,69.5 170,69.7 180,68.8 180,65 177,62.5 170,60 164,59.8 163,57.5 162.5,55.5 160,53.2 156.7,51 156,53 155.5,56 156.5,57.8 158,58.5 160,61.5 163,62.3 160,60.5 155,59.2 150,59.2 143.5,59.3 140.5,57.8 137,54.5 140.5,53.3 140,52 140.4,48.8 138,46 135,43.3 132.5,42.8 130.6,42.3 129.7,41 129.5,40 128.3,38.3 129.4,36 129.2,35.1 127.5,34.6 126.3,34.5 126.5,37 125,38.5 124.5,39.7 121.6,39 121.5,40.7 119.5,39.8 117.7,38.8 119,37.2 122.5,37.4 120.5,36 119.2,35 121.9,31.7 121.9,30.2 120.6,28.2 119.3,26 116.8,23.3 113.5,22.2 110.5,21 109.5,21.7 108,21.5 106.5,20.2 105.8,19 108.5,15.5 109.3,12 108,10.5 105,8.6 104.8,10.2 102.5,12 100.9,13.3 100,12.2 99.2,9.5 100.5,7.2 101.5,6.5 103.5,4.5 103.5,1.5 104.2,1.3 101.3,2.8 100.3,5.5 98.8,8.5 98.3,10.5 98.6,13 97.7,16 96.5,17 94.5,16.5 94.2,19 92.3,21 91.5,23 90.5,22.5 88,21.6 86.8,20 84.7,19 82.3,16.5 80.2,15.2 80.3,13 79.8,10.3 78.2,8.9 77.5,8 76.3,9.5 75,12.5 73.8,16 72.9,19 72.7,21 70.5,20.8 69,22.4 70.2,23.3 68.3,23.7 67,24.8 66.5,25.4 62,25.2 57.3,25.8 58.7,23.5 59.8,22.4 58.5,20.5 57.5,18.5 55,17 52,15.8 49,14.3 45,12.8 43.3,12.6 43.2,11.5 51.3,11.8 49,6 45,2 41,-2 39.2,-5 9,-5 9.5,4 4,6.3 -4,5 -8,4.5 -13,8 -17,14.5 -17,21 -13,27.5 -9.7,30 -9.7,32 -8,34 -6,35.8",
+"-5.7,50 1.4,51.2 1.7,52.7 0.2,53.6 -1.5,55 -2,56 -1.8,57.5 -3.5,58.6 -5,58.6 -6,57 -5.5,56 -4.8,54.8 -3,54 -3.1,53.3 -4.5,53.4 -4.2,52.4 -5.3,51.8 -3,51.4 -4.5,50.3",
+"-10,51.8 -6,52.2 -6,54 -5.5,55.1 -8.2,55.3 -10,54.2 -9.8,53",
+"-22,64 -18.5,63.4 -14,64.5 -13.5,65.3 -16,66.5 -22,66.4 -24,65.4",
+"130.9,33.9 132,34.3 135,34.5 136.5,34.2 138,34.6 140,35.2 140.8,36 141,38 141.7,39.5 141.4,41.3 140,40.8 139.9,39 138.5,37.5 136.7,36.8 135.5,35.7 133,35.5 131.5,34.5",
+"140,41.5 141.5,42.5 143.5,42 145.5,43.3 144.5,44.2 142,45.4 141.7,44.5 141.4,43.2 140.3,43.3",
+"129.7,33 131,33.7 131.9,32.5 131.3,31.3 130.2,31.2 130.3,32.6",
+"142,46.2 143.2,46.8 143.2,49.5 144.5,49.2 143.7,52.3 143.2,53.8 142.5,54 142,51 142.2,48.5 141.9,47.4",
+"79.8,9.8 80.5,9 81.8,7.5 81.2,6.2 80,5.9 79.8,7.2 79.9,8.7",
+"120.2,23 121.5,25.2 121.9,24.5 120.9,22","108.7,19.2 110.5,20.1 111,19.5 109.5,18.2",
+"95.3,5.6 98.5,3.8 103.5,-1.5 106,-5.8 104,-5.5 101,-2.5 97.5,1.5",
+"109,1.5 111,2 115,5 117.5,6.8 119.2,5.3 118,1 116,-3 114,-4 111,-3 109.5,-1",
+"12.4,38 15.6,38.2 15.1,36.8 12.5,37.6","8.2,41 9.7,41.1 9.6,39.2 8.5,39 8.4,40.8","32.3,35 34.5,35.6 34,34.9 32.9,34.6"
+],water:[
+"-5.5,36.1 -2,36.7 0,38.7 0.8,41 3.1,42 3.1,43.4 7.4,43.7 8.9,44.4 10.2,43.9 12.5,41.8 14.3,40.8 15.7,40 15.6,38 17,39.7 18.5,40.1 19.5,41.5 19.4,40.3 20.1,39.2 21,37.9 22,36.7 23,36.5 23.8,38 24,40 26,40.8 26.2,40.2 26.3,39.5 26.7,38.3 27.4,37 28.8,36.7 30.6,36.8 32.5,36.1 34.6,36.8 36,36.6 36.1,35.6 35.8,34.3 35,33 34.3,31.4 32.5,31.2 30,31 27.5,31.3 25,32 23,32.8 20,32 19,30.3 17,31.2 15.4,32.3 13,32.8 11,33.3 10.4,35.8 11,37.2 9.8,37.3 8,36.9 5.5,36.8 3,36.8 0.5,35.8 -1.8,35.2 -2.9,35.3 -5.3,35.9",
+"28,41.9 27.9,43.2 28.6,44.2 29.7,45.3 31,46.6 32,46.3 33.5,46 32.5,45.4 33.5,44.5 35,44.8 36.5,45.3 37.5,44.6 39,44.1 40,43.4 41.6,41.6 41.5,41.1 39,41 36.5,41.4 34,42 31.5,41.2 29.2,41.2",
+"47.5,45.5 49.5,46.5 51,47 53,46.5 53.2,45.3 51.3,44.5 52.5,42 53,40 53.9,37.3 54,36.9 51,36.7 49,37.5 49,38.5 49.5,40.4 50.3,40.4 49.2,41.7 48.2,42 47.5,43 47.3,44.5",
+"32.5,29.9 34.2,27.8 35.5,24.2 37.2,21 39,18 41,15 42.6,13.2 43.3,12.6 43.2,11.8 41.5,14.8 39.5,16 38.5,18.2 37.2,21.5 35.5,24 34.3,26.5 32.9,28.5",
+"48.1,29.9 50.5,29.5 52,27.8 54,26.7 56.3,26.5 56.4,26.2 55.5,25.4 54,24.2 52.5,24.3 51.6,25 51.2,26.1 50.2,26.3 49.7,27.4 48.7,28.5 48,29.5",
+"103.8,51.6 105.3,52.5 107.5,54 109.5,55.5 109.7,55.8 108.5,55 106,52.8 104,51.9"
+]};
+function geoPath(list,px,py){return list.map(function(r){return 'M'+r.split(' ').map(function(q){var c=q.split(',');return px(+c[0]).toFixed(1)+' '+py(+c[1]).toFixed(1)}).join('L')+'Z'}).join('')}
+/* ---------- карта мира: контуры из Datamaps (MIT, Natural Earth), без неё рисуется простая схема ---------- */
+var WORLD=null;
+function world(){
+  if(WORLD)return WORLD;
+  try{
+    var T=window.Datamap.prototype.worldTopo,sc=T.transform.scale,tr=T.transform.translate;
+    var arcs=T.arcs.map(function(a){var x=0,y=0;return a.map(function(p){x+=p[0];y+=p[1];return [x*sc[0]+tr[0],y*sc[1]+tr[1]]})});
+    var ring=function(ids){var o=[];ids.forEach(function(i){var a=i<0?arcs[~i].slice().reverse():arcs[i];o=o.concat(o.length?a.slice(1):a)});return o};
+    WORLD=T.objects.world.geometries.filter(function(g){return g.arcs&&g.id!=='ATA'}).map(function(g){
+      var polys=g.type==='Polygon'?[g.arcs]:g.arcs,rings=[];
+      polys.forEach(function(pl){pl.forEach(function(r){rings.push(ring(r))})});
+      return {id:g.id,rings:rings};
+    });
+  }catch(e){WORLD=null}
+  return WORLD;
+}
+window.__mapReady=function(){if(S&&S.user&&S.tab==='flight')render()};
+function gcPoints(A,B,n){
+  var r=Math.PI/180,v=function(p){return [Math.cos(p.lat*r)*Math.cos(p.lon*r),Math.cos(p.lat*r)*Math.sin(p.lon*r),Math.sin(p.lat*r)]};
+  var a=v(A),b=v(B),w=Math.acos(Math.max(-1,Math.min(1,a[0]*b[0]+a[1]*b[1]+a[2]*b[2])))||1e-6,out=[];
+  for(var i=0;i<=n;i++){var t=i/n,k1=Math.sin((1-t)*w)/Math.sin(w),k2=Math.sin(t*w)/Math.sin(w),x=k1*a[0]+k2*b[0],y=k1*a[1]+k2*b[1],z=k1*a[2]+k2*b[2];
+    out.push({lat:Math.atan2(z,Math.sqrt(x*x+y*y))/r,lon:Math.atan2(y,x)/r})}
+  return out;
+}
+function mapSVG(a,b){
+  var w=world();if(!w)return mapSimple(a,b);
+  var A=AP[a],B=AP[b],W=320,H=170,r=Math.PI/180;
+  var my=function(lat){return Math.log(Math.tan(Math.PI/4+Math.max(-80,Math.min(80,lat))*r/2))/r};
+  var gc=gcPoints(A,B,48),xs=gc.map(function(p){return p.lon}),ys=gc.map(function(p){return my(p.lat)});
+  var x0=Math.min.apply(null,xs),x1=Math.max.apply(null,xs),y0=Math.min.apply(null,ys),y1=Math.max.apply(null,ys);
+  var sc=Math.min((W-110)/Math.max(x1-x0,.1),(H-60)/Math.max(y1-y0,.1),W/80);
+  var cx=(x0+x1)/2,cy=(y0+y1)/2;
+  var px=function(lon){return W/2+(lon-cx)*sc},py=function(lat){return H/2-(my(lat)-cy)*sc};
+  var f=function(n){return n.toFixed(1)};
+  var path=function(pts){return pts.map(function(p,i){return (i?'L':'M')+f(px(p[0]))+' '+f(py(p[1]))}).join('')};
+  var land='';w.forEach(function(c){land+='<path class="ctry" d="'+c.rings.map(function(q){return path(q)+'Z'}).join('')+'"/>'});
+  var cont=[['EUROPE',22,52],['ASIA',92,48],['AFRICA',20,12]].map(function(c){var X=px(c[1]),Y=py(c[2]);return (X>28&&X<W-28&&Y>12&&Y<H-12)?'<text class="ct" x="'+f(X)+'" y="'+f(Y)+'">'+c[0]+'</text>':''}).join('');
+  var route=gc.map(function(p,i){return (i?'L':'M')+f(px(p.lon))+' '+f(py(p.lat))}).join('');
+  var pin=function(P){var X=px(P.lon),Y=py(P.lat);return '<path class="stem" d="M'+f(X)+' '+f(Y)+'v-10"/><circle class="apt" cx="'+f(X)+'" cy="'+f(Y-13)+'" r="5"/><circle class="shine" cx="'+f(X-1.6)+'" cy="'+f(Y-14.6)+'" r="1.3"/>'};
+  return '<svg class="wmap" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Route map '+a+' — '+b+'"><rect class="sea" width="'+W+'" height="'+H+'"/>'+land+cont+
+    '<path class="rline2" d="'+route+'"/>'+pin(A)+pin(B)+'<text class="attr" x="'+(W-4)+'" y="'+(H-4)+'">Natural Earth</text></svg>';
+}
+function mapSimple(a,b){
+  var A=AP[a],Bp=AP[b],W=320,H=150,padx=70,pady=40,r=Math.PI/180;
+  var kx=Math.cos((A.lat+Bp.lat)/2*r);
+  var dx=Math.abs(Bp.lon-A.lon)*kx,dy=Math.abs(Bp.lat-A.lat);
+  var sc=Math.min((W-2*padx)/Math.max(dx,0.5),(H-2*pady)/Math.max(dy,0.5),2.4);
+  var cx=(A.lon+Bp.lon)/2,cy=(A.lat+Bp.lat)/2;
+  var px=function(lon){return W/2+(lon-cx)*kx*sc},py=function(lat){return H/2-(lat-cy)*sc};
+  var x1=px(A.lon),y1=py(A.lat),x2=px(Bp.lon),y2=py(Bp.lat);
+  var mx=(x1+x2)/2-(y2-y1)*0.04,my=(y1+y2)/2+(x2-x1)*0.04;
+  var cont=[['EUROPE',14,52],['ASIA',95,50],['AFRICA',20,10]].map(function(c){var X=px(c[1]),Y=py(c[2]);return (X>28&&X<W-28&&Y>12&&Y<H-12)?'<text class="ct" x="'+X.toFixed(1)+'" y="'+Y.toFixed(1)+'">'+c[0]+'</text>':''}).join('');
+  var lab=function(x,y,t){var lx=Math.max(20,Math.min(W-20,x));return '<text x="'+lx.toFixed(1)+'" y="'+(y-22).toFixed(1)+'">'+t+'</text>'};
+  var pin=function(x,y){return '<path class="pin" d="M'+x.toFixed(1)+' '+y.toFixed(1)+'c-3.2-5.5-6.5-8.3-6.5-12.2a6.5 6.5 0 1 1 13 0c0 3.9-3.3 6.7-6.5 12.2z"/><circle class="pinc" cx="'+x.toFixed(1)+'" cy="'+(y-12.4).toFixed(1)+'" r="2.3"/>'};
+  return '<svg class="map" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Route diagram '+a+' — '+b+'"><defs><radialGradient id="sg" cx=".5" cy=".45" r=".8"><stop offset="0" stop-color="#17508a"/><stop offset="1" stop-color="#0a2547"/></radialGradient><filter id="tx" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".045" numOctaves="4" seed="7" result="n"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 .1 0 0 0 0 .36 0 0 0 0 .34 .3 .4 .3 0 0" result="c"/><feComposite in="c" in2="SourceGraphic" operator="in" result="t"/><feBlend in="t" in2="SourceGraphic" mode="screen"/></filter></defs><rect class="sea" width="'+W+'" height="'+H+'"/><path class="land" d="'+geoPath(GEO.land,px,py)+'"/><path class="wat" d="'+geoPath(GEO.water,px,py)+'"/>'+
+    '<path class="pa" d="M'+x1.toFixed(1)+' '+y1.toFixed(1)+' Q'+mx.toFixed(1)+' '+my.toFixed(1)+' '+x2.toFixed(1)+' '+y2.toFixed(1)+'"/>'+
+    ''+pin(x1,y1)+pin(x2,y2)+cont+'</svg>';
+}
+function viewFlight(){
+  var f=S.fid&&findFlight(S.fid);if(!f)f=nextFlight();
+  if(!f){var all=allFlights();f=all[0]}
+  if(!f)return IN('<div class="hint"><div>No flights yet. Wait for the roster to be published.</div></div>');
+  S.fid=f.id;
+  var ds=f.dep.slice(0,10),sib=dayFlights(ds),A=AP[f.from],Bp=AP[f.to],arr=arrIso(f),d=dist(f.from,f.to);
+  var ac0=pickAC(f),cr=ac0.cfg,hh=h32(f.id),px=paxFor(cr,f);
+  var tail=ac0.reg,stand=String(1+(hh>>>3)%60)+'ABC'.charAt((hh>>>9)%3);
+  var band='<div class="band"><div class="in"><div class="bt">'+pad2(+ds.slice(8))+' '+['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][new Date(ds+'T00:00:00Z').getUTCDay()]+' | <b>'+esc(f.no.replace(/^S7\s*/,''))+'</b></div>'+
+    '<div class="bc"><span>'+f.from+'</span><svg viewBox="0 0 24 24"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg><span>'+f.to+'</span></div>'+
+    '<div class="brt">Reporting time : '+hhmm(shift(f.dep,-60))+'</div>'+
+    '<div class="bz"><div>'+hhmm(f.dep)+'Z <small>('+locT(f.dep,f.from).replace(':','')+'L)</small></div><div>'+hhmm(arr)+'Z <small>('+locT(arr,f.to).replace(':','')+'L)</small></div></div></div></div>';
+  var legs='';
+  if(sib.length>1)legs='<div class="dots">'+sib.map(function(x,i){return '<button class="dot'+(x.id===f.id?' on':'')+'" data-act="open" data-id="'+x.id+'" aria-label="Flight '+(i+1)+' '+x.from+' '+x.to+'"></button>'}).join('')+'</div>';
+  var body='<div class="panel dk"><div class="facts3"><div class="fl2"><span>AC Type</span><b>'+esc(f.ac.replace(/^A/,'').replace('neo','N'))+'</b></div><div class="fc"><span>Tail</span><b>'+tail+'</b></div><div class="fr2"><span>Exp. PAX</span><b>'+px.txt+'</b></div>'+
+    '<div class="fl2"><span>Gate</span><b>-</b></div><div class="fc"><span>Stand</span><b>'+stand+'</b></div><div class="fr2"><span>Pax LF(%) <i class="inf">i</i></span><b>'+px.lf+'</b></div></div></div>'+
+    '<div class="panel dk nopad">'+mapSVG(f.from,f.to)+'<div class="mfoot"><span><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm4.2 14.2L11 13V7h1.5v5.2l4.5 2.7z"/></svg>'+pad2(Math.floor(f.blk/60))+pad2(f.blk%60)+'</span><span><svg viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8v4h2V3h-8v2h4l-6 6-4-4-8 8z"/></svg>'+Math.round(d).toLocaleString('en-US').replace(',','')+' Km</span></div></div>'+
+    '<div class="panel dk"><button class="crew" data-act="crewtog"><svg viewBox="0 0 24 24"><path d="M16 11a3 3 0 1 0-3-3 3 3 0 0 0 3 3zm-8 0a3 3 0 1 0-3-3 3 3 0 0 0 3 3zm0 2c-2.3 0-7 1.2-7 3.5V19h14v-2.5C15 14.2 10.3 13 8 13zm8 0c-.3 0-.6 0-1 .1 1.2.8 2 1.9 2 3.4V19h6v-2.5c0-2.3-4.700-3.500-7-3.500z"/></svg><span>Crew</span><b>6 <i>'+(S.crewOpen?'⌃':'⌄')+'</i></b></button>'+
+    (S.crewOpen?'<div class="note lt">2 pilots, 4 cabin crew</div>':'')+'</div>';
+  return band+IN(body+legs);
+}
+var WK=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+var mm=function(m){return pad2(Math.floor(m/60)%24)+':'+pad2(m%60)};
+function realList(){var a=[];
+  Object.keys(REAL).forEach(function(k){var p=k.split('-');REAL[k].forEach(function(r){a.push({no:r.no,from:p[0],to:p[1],dep:r.dep,blk:r.blk,ac:r.ac,wd:r.wd})})});
+  return a.sort(function(x,y){var kx=x.from+x.to,ky=y.from+y.to;return kx<ky?-1:kx>ky?1:x.dep-y.dep})}
+function routeListHTML(){
+  var q=S.rq.trim().toLowerCase();
+  var rs=realList().filter(function(r){
+    if(S.rbase!=='all'&&r.from!==S.rbase&&r.to!==S.rbase)return false;
+    if(!q)return true;
+    var A=AP[r.from],B2=AP[r.to];
+    return (r.no+' '+r.from+' '+r.to+' '+r.from+r.to+' '+A.icao+' '+B2.icao+' '+A.city+' '+B2.city+' '+RUCITY[r.from]+' '+RUCITY[r.to]).toLowerCase().indexOf(q)>=0;
+  });
+  var cnt='<div class="rcount">Flights: '+rs.length+'</div>';
+  if(!rs.length)return cnt+'<div class="rempty">Nothing found. Try a flight number, city or airport code.</div>';
+  return cnt+rs.map(function(r){
+    var days=WK.map(function(d,i){return '<i'+(r.wd.indexOf(i)>=0?' class="on"':'')+'>'+d+'</i>'}).join('');
+    return '<article class="rcard">'+
+      '<div class="rtop"><b class="rno">S7 '+r.no+'</b><span>SBI'+r.no+'</span><span class="rac">'+r.ac.join(' / ')+'</span></div>'+
+      '<div class="rway"><div class="rap"><b>'+r.from+'</b><span>'+esc(AP[r.from].city)+'</span></div>'+
+        '<div class="rmid"><span>'+hm(r.blk)+'</span><div class="rline"><svg viewBox="0 0 24 24"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg></div></div>'+
+        '<div class="rap r"><b>'+r.to+'</b><span>'+esc(AP[r.to].city)+'</span></div></div>'+
+      '<div class="rtimes"><span>'+mm(r.dep)+'Z</span><span>'+mm(r.dep+r.blk)+'Z'+(r.dep+r.blk>=1440?'<sup>+1</sup>':'')+'</span></div>'+
+      '<div class="rdays">'+days+'</div></article>';
+  }).join('');
+}
+function viewRoutes(){
+  return IN('<div class="rhead"><label class="rsearch"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.500"/><path d="M16 16l4.500 4.500"/></svg><input type="search" id="q" aria-label="Search flights" placeholder="Flight, city or airport" value="'+esc(S.rq)+'" autocomplete="off"></label>'+
+    '<div class="seg">'+[['all','All'],['DME','DME'],['OVB','OVB']].map(function(o){return '<button data-act="rbase" data-v="'+o[0]+'" class="'+(S.rbase===o[0]?'on':'')+'">'+o[1]+'</button>'}).join('')+'</div></div>'+
+    '<div id="routeList">'+routeListHTML()+'</div>'+
+    '<div class="mfootnote">Timetable for the week of 21–27 December 2026, times in UTC.</div>');
+}
+var MORE=[['My Schedule',[['checkout','Check Out']]],
+  ['Schedule Bidding and Request',[['dayoff','Day Off Requests'],['vacation','Vacation Bidding'],['flights','Flight Requests']]],
+  ['Training',[['expiry','Training and Other Expiry Dates'],['history','Training History']]],
+  ["My Airline's Network",[['airports','Airport Information'],['pairings','Pairings Information']]],
+  ['Reports',[['rsched','Personal Crew Schedule report'],['rallow','Crew Allowances report'],['rlog','Pilot LogBook report']]],
+  ['Settings',[['profile','Profile'],['codes','Duty Codes']]]];
+function moreTitle(id){var t='';MORE.forEach(function(g){g[1].forEach(function(x){if(x[0]===id)t=x[1]})});return t}
+function mList(){return '<div class="mlist">'+MORE.map(function(g){return '<div class="mhd">'+g[0]+'</div>'+g[1].map(function(x){return '<button class="mit" data-act="msub" data-v="'+x[0]+'"><span>'+x[1]+'</span><i></i></button>'}).join('')}).join('')+'</div>'}
+function sheet(rows,empty){return rows.length?'<div class="sheet">'+rows.map(function(r){return '<div class="srow"><div><b>'+r[0]+'</b>'+(r[1]?'<small>'+r[1]+'</small>':'')+'</div><span>'+(r[2]||'')+'</span></div>'}).join('')+'</div>':'<div class="rempty">'+(empty||'No records yet.')+'</div>'}
+var nowIso=function(){return now.toISOString().slice(0,16)};
+var dShort=function(ds){return ds.slice(8,10)+' '+MONTHS[+ds.slice(5,7)-1].slice(0,3)+' '+ds.slice(0,4)};
+var hhm=function(min){return pad2(Math.floor(min/60))+':'+pad2(min%60)};
+var fno4=function(f){return f.no.replace(/^S7\s*/,'')};
+function monthDuties(){var mk=todayStr.slice(0,7);return dutyList().filter(function(u){return u.day.slice(0,7)===mk})}
+var routeOf=function(u){return [u.fl[0].from].concat(u.fl.map(function(f){return f.to})).join('-')};
+var blkOf=function(fl){return fl.reduce(function(a,f){return a+f.blk},0)};
+var dayShift=function(n){return new Date(Date.parse(todayStr+'T00:00:00Z')+n*864e5).toISOString().slice(0,10)};
+var TRN=['Medical certificate','Type rating check (LPC)','Operator proficiency check (OPC)','Line check','CRM refresher','Safety and emergency procedures','Dangerous goods','Aviation security','English language proficiency'];
+function subPage(id){
+  var uid=(S.user||{}).id||'';
+  if(id==='codes')return codesPage();
+  if(id==='profile')return profilePanel()+adminPanel()+accountPanel();
+  if(id==='dayoff')return reqPanel('E.g. Day off on 21 and 23 January','Day off request');
+  if(id==='vacation')return reqPanel('E.g. Leave from 5 to 17 January','Vacation bid');
+  if(id==='flights')return reqPanel('E.g. In January please give me a Dubai flight','Flight request');
+  if(id==='checkout'){
+    var n=nowIso(),done=dutyList().filter(function(u){return u.deb<=n}),u=done[done.length-1],co=S.settings.co||{};
+    if(!u)return sheet([],'No finished duty to check out from.');
+    return sheet([[dShort(u.day),routeOf(u),''],['Reporting time','',hhmm(u.rep)],['Debriefing time','',hhmm(u.deb)]])+
+      (co[u.rep]?'<div class="rempty">Checked out at '+co[u.rep]+' UTC.</div>':'<button class="btn wide" data-act="checkout" data-v="'+u.rep+'">Check Out</button>');
+  }
+  if(id==='expiry')return sheet(TRN.map(function(t){var ds=dayShift(20+h32(uid+t)%700);return [t,'Valid until',dShort(ds)]}))+'<div class="mfootnote">Simulated dates for flight simulator use.</div>';
+  if(id==='history')return sheet(TRN.map(function(t){return {t:t,d:dayShift(-30-h32('h'+uid+t)%650)}}).sort(function(a,b){return a.d<b.d?1:-1}).map(function(x){return [x.t,dShort(x.d),'Passed']}))+'<div class="mfootnote">Simulated records.</div>';
+  if(id==='airports')return sheet(Object.keys(AP).sort().map(function(c){return [c+' · '+esc(AP[c].city),AP[c].icao+(AP[c].name?' · '+esc(AP[c].name):''),'UTC+'+TZ[c]]}));
+  if(id==='pairings')return sheet(monthDuties().map(function(u){return [dShort(u.day)+' · '+routeOf(u),u.fl.map(fno4).join(', '),hhm(blkOf(u.fl))]}),'No pairings this month.');
+  if(id==='rsched'){
+    var mk=todayStr.slice(0,7),nd=new Date(Date.UTC(+mk.slice(0,4),+mk.slice(5),0)).getUTCDate(),by={},rows=[],mm2=S.settings.marks||{};
+    monthDuties().forEach(function(u){(by[u.day]=by[u.day]||[]).push(u)});
+    for(var d=1;d<=nd;d++){var ds=mk+'-'+pad2(d),us=by[ds];
+      if(us)us.forEach(function(u){rows.push([dShort(ds),routeOf(u),hhmm(u.rep)+'–'+hhmm(u.deb)])});
+      else rows.push([dShort(ds),mm2[ds]||'OFF',''])}
+    return sheet(rows);
+  }
+  if(id==='rallow'){
+    var md=monthDuties(),all=dutyList(),nights=0,duty=0,sec=0,blk=0;
+    md.forEach(function(u){sec+=u.fl.length;blk+=blkOf(u.fl);duty+=Math.round((Date.parse(u.deb+':00Z')-Date.parse(u.rep+':00Z'))/60000);
+      var nx=all[all.map(function(x){return x.rep}).indexOf(u.rep)+1],last=u.fl[u.fl.length-1];
+      if(nx&&last.to!==S.settings.base)nights+=Math.max(0,Math.round((Date.parse(nx.rep.slice(0,10))-Date.parse(u.deb.slice(0,10)))/864e5))});
+    return '<div class="mhd">'+MONTHS[+todayStr.slice(5,7)-1]+' '+todayStr.slice(0,4)+' (planned)</div>'+sheet([['Duty days','',md.length],['Sectors','',sec],['Block hours','',hhm(blk)],['Duty hours','',hhm(duty)],['Layover nights','',nights]]);
+  }
+  if(id==='rlog'){
+    var n2=nowIso(),fl=allFlights().filter(function(f){return arrIso(f)<=n2}).reverse();
+    return (fl.length?'<div class="mhd">'+fl.length+' sectors · '+hhm(blkOf(fl))+' block</div>':'')+
+      sheet(fl.map(function(f){return [dShort(f.dep.slice(0,10))+' · '+fno4(f)+' '+f.from+'-'+f.to,pickAC(f).reg+' · '+hhmm(f.dep)+'–'+hhmm(arrIso(f)),hhm(f.blk)]}),'No completed flights yet.');
+  }
+  return '';
+}
+function viewMore(){
+  if(S.moreSub)return IN(subPage(S.moreSub));
+  return IN(banner()+mList());
+}
+function render(){document.body.classList.toggle('fl',!!S.user&&S.tab==='flight');document.body.classList.toggle('auth',!S.user);
+  if(!S.user){$('#app').innerHTML=viewAuth();$('#nd').innerHTML='';return}
+  var v={sched:viewSched,flight:viewFlight,routes:viewRoutes,more:viewMore}[S.tab];
+  $('#bar').innerHTML=barHTML();
+  document.querySelector('.bar').hidden=S.tab==='sched';document.querySelector('.bar').classList.toggle('dark',S.tab==='flight');
+  $('#app').innerHTML=v();
+  $('#nd').innerHTML=S.tab==='sched'?nextDutyHTML():'';
+  document.querySelectorAll('#tabs button').forEach(function(b){b.classList.toggle('on',b.dataset.v===S.tab)});
+  renderSave();
+  if(S.tab==='sched'&&S.scrollTo&&document.getElementById){var el=document.getElementById('d-'+S.scrollTo);if(el)el.scrollIntoView({block:'start'});S.scrollTo=null}
+}
+
+/* ---------- действия ---------- */
+function setDone(f,val){f.st=val?'done':'plan';saveMonth(f.dep.slice(0,7));render()}
+function addFlights(list){
+  var touched={};
+  list.forEach(function(f){var k=f.dep.slice(0,7);(S.months[k]=S.months[k]||[]).push(f);touched[k]=1});
+  Object.keys(touched).forEach(function(k){S.months[k].sort(byDep);saveMonth(k)});
+}
+var H={
+  codes:function(){S.moreSub='codes';render();window.scrollTo(0,0)},
+  msub:function(t){S.moreSub=t.dataset.v;render();window.scrollTo(0,0)},
+  checkout:function(t){var c=S.settings.co=S.settings.co||{};c[t.dataset.v]=nowIso().slice(11);saveSettings();render();toast('Checked out')},
+  codesback:function(){S.moreSub=null;render();window.scrollTo(0,0)},
+  tab:function(t){S.moreSub=null;S.tab=t.dataset.v;if(S.tab==='sched'&&ymKey(S.y,S.m)===todayStr.slice(0,7))S.scrollTo=todayStr;window.scrollTo(0,0);render()},
+  back:function(){S.tab='sched';S.scrollTo=S.fid?(findFlight(S.fid)||{dep:todayStr}).dep.slice(0,10):todayStr;render()},
+  open:function(t){var f=findFlight(t.dataset.id);if(!f)return;S.fid=f.id;S.tab='flight';render();window.scrollTo(0,0)},
+  prev:function(){var p=shiftMonth(-1);if(!monthOpen(p[0],p[1]))return;S.m--;if(S.m<0){S.m=11;S.y--}S.scrollTo=null;render();window.scrollTo(0,0)},
+  next:function(){var n=shiftMonth(1);if(!monthOpen(n[0],n[1]))return;S.m++;if(S.m>11){S.m=0;S.y++}S.scrollTo=null;render();window.scrollTo(0,0)},
+  openpub:function(){var np=S.settings.newPub;if(!np)return;S.y=+np.slice(0,4);S.m=+np.slice(5,7)-1;S.tab='sched';S.scrollTo=np+'-01';render()},
+  hidepub:function(){S.settings.newPub='';saveSettings();render()},
+  authmode:function(t){S.authMode=t.dataset.v;render()},
+  authbase:function(t){S.authBase=t.dataset.v;document.querySelectorAll('#au-base button').forEach(function(b){b.classList.toggle('on',b===t)})},
+  pwtog:function(){document.querySelectorAll('#au-pw,#au-pw2').forEach(function(i){i.type=i.type==='password'?'text':'password'})},
+  forgot:function(){authErr('The administrator changes passwords: More → Admin → password.')},
+  login:async function(t){
+    var id=($('#au-id').value||'').trim().toUpperCase(),pw=$('#au-pw').value,acc=AUTH.accounts[id];
+    if(S.lockUntil&&Date.now()<S.lockUntil){authErr('Too many attempts. Wait half a minute.');return}
+    if(!id||!pw){authErr('Enter Crew ID and password');return}
+    if(!acc){authErr('No such profile. The administrator adds profiles.');return}
+    t.disabled=true;var hh=await hashPw(pw,acc.salt);t.disabled=false;
+    if(hh!==acc.hash){S.fails=(S.fails||0)+1;if(S.fails>=5){S.lockUntil=Date.now()+30000;S.fails=0}authErr('Wrong password');return}
+    S.fails=0;var keep=$('#au-keep')&&$('#au-keep').checked;
+    try{if(keep)localStorage.setItem('crewsim.sess',id);else localStorage.removeItem('crewsim.sess')}catch(e){}
+    boot(id);
+  },
+  register:async function(t){
+    if(Object.keys(AUTH.accounts).length)return;
+    var id=($('#au-id').value||'').trim().toUpperCase(),pw=$('#au-pw').value,pw2=$('#au-pw2').value,nm=($('#au-name').value||'').trim();
+    if(!/^[A-Z0-9]{3,12}$/.test(id)){authErr('Crew ID: 3 to 12 letters or digits');return}
+    if(AUTH.accounts[id]){authErr('This Crew ID is taken. Log in or choose another.');return}
+    if(pw.length<6){authErr('Password must be at least 6 characters');return}
+    if(pw!==pw2){authErr('Passwords do not match');return}
+    t.disabled=true;var salt=rnd(16),hh=await hashPw(pw,salt);t.disabled=false;
+    AUTH.accounts[id]={name:nm||id,salt:salt,hash:hh,base:S.authBase||'DME',legacy:true,admin:true,created:todayStr};
+    saveAuth();try{localStorage.setItem('crewsim.sess',id)}catch(e){}
+    boot(id);toast('Profile created');
+  },
+
+  admbase:function(t){S.admBase=t.dataset.v;document.querySelectorAll('#ad-base button').forEach(function(b){b.classList.toggle('on',b===t)})},
+  admpw:function(t){S.admEdit=S.admEdit===t.dataset.id?null:t.dataset.id;render()},
+  admsetpw:async function(t){
+    var id=t.dataset.id,pw=$('#ad-npw').value,a=AUTH.accounts[id];
+    if(!a)return;if(pw.length<6){toast('Password must be at least 6 characters');return}
+    a.salt=rnd(16);a.hash=await hashPw(pw,a.salt);saveAuth();S.admEdit=null;render();toast('Password changed');
+  },
+  admdel:function(t){
+    var id=t.dataset.id;
+    if(S.admDel!==id){S.admDel=id;render();return}
+    var a=AUTH.accounts[id];S.admDel=null;
+    if(AUTH.kind==='db'){var pr=AUTH.db.doc('data/users/'+AUTH.uid+'/'+(a&&a.legacy?'profile':'profile_'+id));
+      queue(function(){return pr.collection('months').get().then(function(q){return Promise.all(q.docs.map(function(d){return pr.collection('months').doc(d.id).delete()}))}).then(function(){return pr.delete()})})}
+    else{try{localStorage.removeItem('crewsim.v1.'+id)}catch(e){}}
+    delete AUTH.accounts[id];saveAuth();render();toast('Profile deleted');
+  },
+  admadd:async function(t){
+    var id=($('#ad-id').value||'').trim().toUpperCase(),nm=($('#ad-name').value||'').trim(),pw=$('#ad-pw').value,er=$('#ad-err');
+    if(!/^[A-Z0-9]{3,12}$/.test(id)){er.textContent='Crew ID: 3 to 12 letters or digits';return}
+    if(AUTH.accounts[id]){er.textContent='This Crew ID already exists';return}
+    if(pw.length<6){er.textContent='Password must be at least 6 characters';return}
+    t.disabled=true;var salt=rnd(16),hh=await hashPw(pw,salt);t.disabled=false;
+    AUTH.accounts[id]={name:nm||id,salt:salt,hash:hh,base:S.admBase||'DME',legacy:false,created:todayStr};
+    saveAuth();render();toast('Profile '+id+' added');
+  },
+  admopen:function(){S.admOpen=!S.admOpen;S.admEdit=null;S.admDel=null;render()},
+
+  reqsend:function(){
+    var text=($('#rq-text').value||'').trim(),er=$('#rq-err');
+    if(!text){er.textContent='Write your request';return}
+    var p=parseReq(text);
+    if(p.well){closeSick(text);return}
+    if(p.route&&p.route.from!==S.settings.base&&!p.sick.length&&!p.ftg.length){routeRequest(text,p);return}
+    if(!hdays(p).length&&!p.dest.length&&!p.drop.length){er.textContent='Request not understood. Mention rest, sickness, leave (with dates) or a flight to a city.';return}
+    var mk=ymKey(p.y,p.m);if(mk===todayStr.slice(0,7)&&!p.dest.length&&!p.drop.length&&p.vac.concat(p.off).every(function(d){return d<=+todayStr.slice(8,10)})&&!p.sick.length&&!p.ftg.length){er.textContent='These dates have already passed';return}
+    var live=!!(S.months[mk]||[]).length;
+    var snap=JSON.stringify([S.months[mk]||[],S.settings.req||[],S.settings.marks||{},S.settings.amk||{}]);
+    var r={id:'r'+Date.now(),month:mk,text:text,vac:p.vac,off:p.off,sick:p.sick,ftg:p.ftg,dest:p.dest,drop:p.drop,fday:p.fday,live:live,status:'Принят',reply:''};
+    /* новый запрос отменяет противоречащие ему прежние */
+    monthReqs(mk).forEach(function(q){
+      if(q.closed)return;var had=q.dest.length+(q.drop||[]).length;
+      if(hdays(p).indexOf(q.fday)>=0)q.fday=0;
+      q.drop=(q.drop||[]).filter(function(c){return p.dest.indexOf(c)<0});
+      q.dest=q.dest.filter(function(c){return p.drop.indexOf(c)<0&&!(p.dest.indexOf(c)>=0&&!(S.months[mk]||[]).some(function(f){return f.to===c}))});
+      if(had&&!q.dest.length&&!q.drop.length&&!hdays(q).length){q.closed=true;q.status='Заменён';q.reply='Заменён новым запросом.'}
+    });
+    S.settings.req=(S.settings.req||[]).concat([r]).slice(-10);
+    if(live){
+      adjustMonth(p.y,p.m,p.drop,r);
+      if(p.drop.length&&p.dest.length&&!r.placed){
+        var b=JSON.parse(snap);S.months[mk]=b[0];S.settings.marks=b[2];S.settings.amk=b[3];saveMonth(mk);
+        r.closed=true;r.status='Отклонён';var w=r.why||'нет подходящих рейсов';r.reply='Замену сделать не удалось. '+w.charAt(0).toUpperCase()+w.slice(1)+'. График оставлен без изменений.';
+        S.settings.req=b[1].concat([r]).slice(-10);
+      }
+    }else r.reply='Учтём при составлении графика, он выйдет '+dmyS(pubStr(p.y,p.m))+'.';
+    S.reqDraft='';saveSettings();render();toast('Request submitted',4000);
+  },
+  reqdel:function(t){
+    var id=t.dataset.id,r=(S.settings.req||[]).filter(function(x){return x.id===id})[0];if(!r)return;
+    S.settings.req=S.settings.req.filter(function(x){return x.id!==id});
+    hdays(r).forEach(function(d){var ds=r.month+'-'+pad2(d);if(ds>todayStr||(ds===todayStr&&((r.sick||[]).concat(r.ftg||[])).indexOf(d)>=0))delete S.settings.marks[ds]});
+    Object.keys(S.months).forEach(function(k){if(k===r.month)return;var rest=S.months[k].filter(function(f){return !(f.req===id&&f.st!=='done'&&f.dep.slice(0,10)>todayStr)});if(rest.length!==S.months[k].length){S.months[k]=rest;saveMonth(k)}});
+    var list=S.months[r.month];
+    if(list){S.months[r.month]=list.filter(function(f){return !(f.req===id&&f.st!=='done'&&f.dep.slice(0,10)>todayStr)});saveMonth(r.month);
+      if(S.months[r.month].length){var y=+r.month.slice(0,4),m=+r.month.slice(5)-1;adjustMonth(y,m)}}
+    saveSettings();render();toast('Request cancelled');
+  },
+  logout:function(){doLogout()},
+  delacc:function(){
+    if(!S.delArm){S.delArm=true;render();return}
+    var id=S.user.id,acc=AUTH.accounts[id],keys=Object.keys(S.months);
+    if(B.kind==='db'){keys.forEach(function(k){var r=B.col.doc(k);queue(function(){return r.delete()})});var pr=B.prof;queue(function(){return pr.delete()})}
+    else if(B.kind==='local'){try{localStorage.removeItem(B.lkey)}catch(e){}}
+    delete AUTH.accounts[id];saveAuth();doLogout();toast('Profile deleted');
+  },
+  done:function(t){var f=findFlight(t.dataset.id);if(f)setDone(f,f.st!=='done')},
+  crewtog:function(){S.crewOpen=!S.crewOpen;render()},
+  copy:function(t){var f=findFlight(t.dataset.id);if(!f)return;
+    var txt=f.no+' | '+cs(f)+' | '+AP[f.from].icao+' → '+AP[f.to].icao+' | '+f.ac+' | '+hhmm(f.dep)+'Z | block '+hm(f.blk);
+    try{navigator.clipboard.writeText(txt).then(function(){toast('Copied')},function(){toast(txt)})}catch(e){toast(txt)}},
+  rbase:function(t){S.rbase=t.dataset.v;render()},
+};
+document.addEventListener('click',function(e){var t=e.target.closest('[data-act]');if(t&&H[t.dataset.act])H[t.dataset.act](t,e)});
+document.addEventListener('change',function(e){var t=e.target;if(!t.dataset||!t.dataset.sel)return;
+  if(t.dataset.sel==='pattern')S.settings.pattern=t.value;
+  if(t.dataset.sel==='rday')S.settings.rday=Math.max(1,Math.min(31,parseInt(t.value,10)||1));
+  if(t.dataset.sel==='start')S.settings.start=Math.max(1,Math.min(31,parseInt(t.value,10)||1));
+  saveSettings();render()});
+document.addEventListener('input',function(e){if(e.target.id==='rq-text')S.reqDraft=e.target.value;
+  if(e.target.id==='q'){S.rq=e.target.value;$('#routeList').innerHTML=routeListHTML()}});
+document.addEventListener('keydown',function(e){if(e.key==='Enter'&&e.target.id&&e.target.id.indexOf('au-')===0){var b=document.querySelector('.auth .btn');if(b)b.click()}});
+init();
+})();
+</script>
+
+
+<script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(function(){});
+if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(function(){});</script>
+</body></html>
