@@ -1712,7 +1712,7 @@ async function init(){
 }
 function viewAuth(){
   var logo='<div class="alogo2"><svg viewBox="0 0 24 24"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg><b>SimCrew</b><span>A320 Family · simulator</span></div>';
-  var foot='<div class="afoot"><span>Training simulator, version 87. Not affiliated with any airline or its apps.</span></div>';
+  var foot='<div class="afoot"><span>Training simulator, version 88. Not affiliated with any airline or its apps.</span></div>';
   if(S.status==='loading')return '<div class="auth">'+logo+'<div class="note" style="text-align:center">Loading…</div></div>'+foot;
   var first=false,base=S.authBase||'DME',f='';
   if(first){
@@ -1770,7 +1770,7 @@ function adminPanel(){
 function accountPanel(){
   return '<button class="mlogout" data-act="logout">Log out</button><button class="mdel" data-act="delacc">'+(S.delArm?'Tap again to delete':'Delete profile')+'</button>'+
     (S.delArm?'<div class="mfootnote">This removes the roster and settings of this profile. It cannot be undone.</div>':'')+
-    '<div class="mfootnote">SimCrew · version 87<br>Unofficial tool for flight simulators, not affiliated with any airline. Next month’s roster is published between the 25th and 30th. Reporting is 1 hour before departure, debriefing 20 minutes after arrival.</div>';
+    '<div class="mfootnote">SimCrew · version 88<br>Unofficial tool for flight simulators, not affiliated with any airline. Next month’s roster is published between the 25th and 30th. Reporting is 1 hour before departure, debriefing 20 minutes after arrival.</div>';
 }
 function authErr(t){var el=$('#au-err');if(el)el.textContent=t}
 function doLogout(){
@@ -2077,7 +2077,7 @@ function viewFlight(){
     '<div class="brt">Reporting time : '+hhmm(shift(f.dep,-60))+'</div>'+
     '<div class="bz"><div>'+hhmm(f.dep)+'Z <small>('+locT(f.dep,f.from).replace(':','')+'L)</small></div><div>'+hhmm(arr)+'Z <small>('+locT(arr,f.to).replace(':','')+'L)</small></div></div></div></div>';
   var legs='';
-  if(sib.length>1)legs='<div class="dots">'+sib.map(function(x,i){return '<button class="dot'+(x.id===f.id?' on':'')+'" data-act="open" data-id="'+x.id+'" aria-label="Flight '+(i+1)+' '+x.from+' '+x.to+'"></button>'}).join('')+'</div>';
+  if(sib.length>1)legs='<div class="dots" hidden>'+sib.map(function(x,i){return '<button class="dot'+(x.id===f.id?' on':'')+'" data-act="open" data-id="'+x.id+'" aria-label="Flight '+(i+1)+' '+x.from+' '+x.to+'"></button>'}).join('')+'</div>';
   var body='<div class="panel dk"><div class="facts3"><div class="fl2"><span>AC Type</span><b>'+esc(f.ac.replace(/^A/,'').replace('neo','N'))+'</b></div><div class="fc"><span>Tail</span><b>'+tail+'</b></div><div class="fr2"><span>Exp. PAX</span><b>'+px.txt+'</b></div>'+
     '<div class="fl2"><span>Gate</span><b>-</b></div><div class="fc"><span>Stand</span><b>'+stand+'</b></div><div class="fr2"><span>Pax LF(%) <i class="inf">i</i></span><b>'+px.lf+'</b></div></div></div>'+
     '<div class="panel dk nopad">'+mapSVG(f.from,f.to)+'<div class="mfoot"><span><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm4.2 14.2L11 13V7h1.5v5.2l4.5 2.7z"/></svg>'+pad2(Math.floor(f.blk/60))+pad2(f.blk%60)+'</span><span><svg viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8v4h2V3h-8v2h4l-6 6-4-4-8 8z"/></svg>'+Math.round(d).toLocaleString('en-US').replace(',','')+' Km</span></div></div>'+
@@ -2340,6 +2340,15 @@ document.addEventListener('change',function(e){var t=e.target;if(!t.dataset||!t.
 document.addEventListener('input',function(e){if(e.target.id==='rq-text')S.reqDraft=e.target.value;
   if(e.target.id==='q'){S.rq=e.target.value;$('#routeList').innerHTML=routeListHTML()}});
 document.addEventListener('keydown',function(e){if(e.key==='Enter'&&e.target.id&&e.target.id.indexOf('au-')===0){var b=document.querySelector('.auth .btn');if(b)b.click()}});
+/* перелистывание плеч свайпом; сами точки скрыты */
+var sw=null;
+document.addEventListener('touchstart',function(e){sw=S.tab==='flight'&&e.touches.length===1?[e.touches[0].clientX,e.touches[0].clientY]:null},{passive:true});
+document.addEventListener('touchend',function(e){
+  if(!sw)return;var t=e.changedTouches[0],dx=t.clientX-sw[0],dy=t.clientY-sw[1];sw=null;
+  if(Math.abs(dx)<60||Math.abs(dx)<2*Math.abs(dy))return;
+  var a=[].slice.call(document.querySelectorAll('#app .dots .dot')),i=a.findIndex(function(x){return x.classList.contains('on')}),n=a[i+(dx<0?1:-1)];
+  if(n)n.click();
+},{passive:true});
 init();
 setInterval(deliver,3000);
 })();
