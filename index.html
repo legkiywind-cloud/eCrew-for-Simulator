@@ -1256,7 +1256,7 @@ function applyReqs(y,m,fixed,minDay){
   S.settings.marks=S.settings.marks||{};S.settings.amk=S.settings.amk||{};
   var td=mk===todayStr.slice(0,7)?+todayStr.slice(8,10):0;
   list.forEach(function(r){[['vac','VAC'],['off','ROFF'],['ftg','FTG'],['sick','SICK']].forEach(function(p){(r[p[0]]||[]).forEach(function(d){
-    if(d<(p[0]==='sick'||p[0]==='ftg'?td||minDay:minDay))return;var ds=mk+'-'+pad2(d);S.settings.marks[ds]=p[1];delete S.settings.amk[ds];block[d]=1})})});
+    if(p[0]!=='vac'&&d<(p[0]==='sick'||p[0]==='ftg'?td||minDay:minDay))return;var ds=mk+'-'+pad2(d);S.settings.marks[ds]=p[1];delete S.settings.amk[ds];block[d]=1})})});
   list.forEach(function(r){
     var ok=[],bad=[],names=function(c){return AP[c].city};
     if(r.vac.length)ok.push('отпуск поставлен');
@@ -1287,6 +1287,12 @@ function applyReqs(y,m,fixed,minDay){
   });
   return {block:block,added:added};
 }
+/* отпуск, поданный раньше, доставляется и на прошедшие дни */
+function leaveFix(){
+  var mk=todayStr.slice(0,7),mm=S.settings.marks||{};
+  if(!(S.months[mk]||[]).length)return;
+  if(monthReqs(mk).some(function(r){return !r.closed&&r.vac.some(function(d){return mm[mk+'-'+pad2(d)]!=='VAC'})}))adjustMonth(+mk.slice(0,4),+mk.slice(5)-1);
+}
 /* месяц уже опубликован: снимаем только мешающие связки */
 function adjustMonth(y,m,drop,req){
   drop=drop||[];
@@ -1295,7 +1301,9 @@ function adjustMonth(y,m,drop,req){
   list.forEach(function(f){if(!g||f.from===base){g=[];groups.push(g)}g.push(f);if(f.to===base)g=null});
   var ill={};monthReqs(mk).forEach(function(r){if(!r.closed)(r.sick||[]).concat(r.ftg||[]).forEach(function(d){ill[d]=1})});
   var nowIso=new Date().toISOString().slice(0,16);
+  var lve={};monthReqs(mk).forEach(function(r){if(!r.closed)r.vac.forEach(function(d){lve[d]=1})});
   var old=function(gr){
+    if(gr.some(function(f){return lve[+f.dep.slice(8,10)]||lve[+shift(f.dep,f.blk).slice(8,10)]&&shift(f.dep,f.blk).slice(0,7)===mk}))return false;
     if(gr.some(function(f){return f.st==='done'}))return true;
     var d=+gr[0].dep.slice(8,10);if(d>=minDay)return false;
     return !(ill[d]&&mk===cur&&gr[0].dep>nowIso);
@@ -1559,7 +1567,7 @@ async function boot(cid){
   try{if(S.status==='ready'){
     if(fresh){S.settings.base=acc.base||'DME';saveSettings()}
     if(!S.settings.patv2){S.settings.patv2=1;S.settings.pattern='free';saveSettings()}
-    autoRoster();
+    autoRoster();leaveFix();
   }}catch(e){toast('Auto-roster failed: '+(e&&e.message||e))}
   S.scrollTo=todayStr;
   render();
@@ -1573,7 +1581,7 @@ async function init(){
 }
 function viewAuth(){
   var logo='<div class="alogo2"><svg viewBox="0 0 24 24"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg><b>SimCrew</b><span>A320 Family · simulator</span></div>';
-  var foot='<div class="afoot"><span>Training simulator, version 82. Not affiliated with any airline or its apps.</span></div>';
+  var foot='<div class="afoot"><span>Training simulator, version 83. Not affiliated with any airline or its apps.</span></div>';
   if(S.status==='loading')return '<div class="auth">'+logo+'<div class="note" style="text-align:center">Loading…</div></div>'+foot;
   var first=false,base=S.authBase||'DME',f='';
   if(first){
@@ -1631,7 +1639,7 @@ function adminPanel(){
 function accountPanel(){
   return '<button class="mlogout" data-act="logout">Log out</button><button class="mdel" data-act="delacc">'+(S.delArm?'Tap again to delete':'Delete profile')+'</button>'+
     (S.delArm?'<div class="mfootnote">This removes the roster and settings of this profile. It cannot be undone.</div>':'')+
-    '<div class="mfootnote">SimCrew · version 82<br>Unofficial tool for flight simulators, not affiliated with any airline. Next month’s roster is published between the 25th and 30th. Reporting is 1 hour before departure, debriefing 20 minutes after arrival.</div>';
+    '<div class="mfootnote">SimCrew · version 83<br>Unofficial tool for flight simulators, not affiliated with any airline. Next month’s roster is published between the 25th and 30th. Reporting is 1 hour before departure, debriefing 20 minutes after arrival.</div>';
 }
 function authErr(t){var el=$('#au-err');if(el)el.textContent=t}
 function doLogout(){
@@ -2138,7 +2146,7 @@ var H={
     if(p.well){closeSick(text);return}
     if(p.route&&p.route.from!==S.settings.base&&!p.sick.length&&!p.ftg.length){routeRequest(text,p);return}
     if(!hdays(p).length&&!p.dest.length&&!p.drop.length){er.textContent='Request not understood. Mention rest, sickness, leave (with dates) or a flight to a city.';return}
-    var mk=ymKey(p.y,p.m);if(mk===todayStr.slice(0,7)&&!p.dest.length&&!p.drop.length&&p.vac.concat(p.off).every(function(d){return d<=+todayStr.slice(8,10)})&&!p.sick.length&&!p.ftg.length){er.textContent='These dates have already passed';return}
+    var mk=ymKey(p.y,p.m);if(mk===todayStr.slice(0,7)&&!p.dest.length&&!p.drop.length&&!p.vac.length&&p.off.every(function(d){return d<=+todayStr.slice(8,10)})&&!p.sick.length&&!p.ftg.length){er.textContent='These dates have already passed';return}
     var live=!!(S.months[mk]||[]).length;
     var snap=JSON.stringify([S.months[mk]||[],S.settings.req||[],S.settings.marks||{},S.settings.amk||{}]);
     var r={id:'r'+Date.now(),month:mk,text:text,vac:p.vac,off:p.off,sick:p.sick,ftg:p.ftg,dest:p.dest,drop:p.drop,fday:p.fday,live:live,status:'Принят',reply:''};
