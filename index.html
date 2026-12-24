@@ -1399,7 +1399,8 @@ function parseRoute(text){
 }
 function findReg(reg){var out=null;Object.keys(FLEET).forEach(function(k){FLEET[k].forEach(function(x){if(x[0]===reg)out={ac:k,row:x}})});return out}
 /* база -> A (если нужно), A -> B в заданный день, B -> A, A -> база */
-function planRoute(y,m,base,rt,day,fixed){
+function planRoute(y,m,base,rt,day,fixed,leave){
+  leave=leave||{};
   var M0=Date.UTC(y,m,1),D0=(day-1)*1440;
   var wk=function(i){return (new Date(M0+i*864e5).getUTCDay()+6)%7};
   var cands=function(a,b,home,nb,na){
@@ -1414,15 +1415,17 @@ function planRoute(y,m,base,rt,day,fixed){
   if(rt.arr!==null)outs.sort(function(p,q){return near(arr(p),rt.arr)-near(arr(q),rt.arr)});
   if(rt.dep!==null)outs.sort(function(p,q){return near(p.t,rt.dep)-near(q.t,rt.dep)});
   var pos=base!==rt.from,steps=[];
-  if(pos)steps.push(function(){return cands(base,rt.from,base,D0-3*1440,D0-1).reverse()});
-  steps.push(function(s){return outs.filter(function(o){return !s.length||o.t>=arr(s[s.length-1])+720})});
+  if(pos)steps.push(function(){return cands(base,rt.from,base,D0-3*1440,D0+1439).reverse()});
+  /* домой из другого аэропорта: долететь туда и вернуться одним разворотом в тот же день, иначе отдых 12 часов */
+  steps.push(function(s){return outs.filter(function(o){if(!s.length)return true;var q=s[s.length-1],gap=o.t-arr(q);
+    return gap>=720||(rt.to===base&&q.r.blk<420&&o.r.blk<420&&gap>=45&&gap<=300)})});
   if(rt.back){
     steps.push(function(s){var o=s[s.length-1];return cands(rt.to,rt.from,rt.from,arr(o)+45,arr(o)+300).concat(cands(rt.to,rt.from,rt.from,arr(o)+720,arr(o)+4*1440))});
     if(pos)steps.push(function(s){return cands(rt.from,base,base,arr(s[s.length-1])+720,arr(s[s.length-1])+3*1440)});
   }else if(pos&&rt.to!==base)return null;
   var mk=function(seq){return seq.map(function(l){return {dep:new Date(M0+l.t*60000).toISOString().slice(0,16),from:l.from,to:l.to,blk:l.r.blk,l:l}})};
   var walk=function(seq){
-    if(seq.length===steps.length){var fl=mk(seq);return oneADay(fl,fixed)&&fl.every(function(f){return fixed.every(function(g){
+    if(seq.length===steps.length){var fl=mk(seq),onLeave=fl.some(function(f){return leave[shift(f.dep,-60).slice(0,10)]||leave[arrIso(f).slice(0,10)]});return !onLeave&&oneADay(fl,fixed)&&fl.every(function(f){return fixed.every(function(g){
       return Date.parse(arrIso(f)+':00Z')+720*60000<=Date.parse(g.dep+':00Z')||Date.parse(f.dep+':00Z')>=Date.parse(arrIso(g)+':00Z')+720*60000})})?seq:null}
     var list=steps[seq.length](seq).slice(0,8);
     for(var i=0;i<list.length;i++){var r=walk(seq.concat([list[i]]));if(r)return r}
@@ -1447,10 +1450,11 @@ function routeRequest(text,p){
   var sameId={};same.forEach(function(q){sameId[q.id]=1});
   var M0=Date.UTC(p.y,p.m,1),all=allFlights();
   var firm=all.filter(function(f){return !(sameId[f.req]&&f.dep.slice(0,10)>todayStr)&&(f.st==='done'||f.req||f.dep.slice(0,10)<=todayStr)});
-  var fl=planRoute(p.y,p.m,base,rt,day,firm);
+  var leave={};(S.settings.req||[]).forEach(function(q){if(!q.closed)(q.vac||[]).forEach(function(d){leave[q.month+'-'+pad2(d)]=1})});
+  var fl=planRoute(p.y,p.m,base,rt,day,firm,leave);
   var r={id:'r'+Date.now(),month:mk,text:text,vac:[],off:[],dest:[],drop:[],route:rt,fday:day,closed:true,status:'Выполнен',reply:''};
   if(!fl){
-    r.status='Отклонён';r.reply='Поставить '+rt.from+' – '+rt.to+' на '+day+' число не вышло: нет подходящей цепочки рейсов с отдыхом 12 часов.';
+    r.status='Отклонён';r.reply='Поставить '+rt.from+' – '+rt.to+' на '+day+' число не вышло: нет подходящей цепочки рейсов вне отпуска.';
   }else{
     var unbuilt=function(k){return k>todayStr.slice(0,7)&&!(S.settings.pub||{})[k]};
     fl.forEach(function(f){f.req=r.id;if(unbuilt(f.dep.slice(0,7)))f.carry=1});
@@ -1506,7 +1510,7 @@ function reqAnswer(r){
   if(r.status==='Принят')lines.push('Заявка зарегистрирована. Она будет учтена при публикации графика на '+MNOM[m]+'.');
   else if(r.route){
     main=mine.filter(function(f){return f.from===r.route.from&&f.to===r.route.to})[0];
-    if(r.status==='Отклонён')lines.push(r.lost?'Рейса '+r.route.from+'–'+r.route.to+' в графике нет: он пересекается с отпуском, выходным или отдыхом.':'Нет подходящей цепочки рейсов '+r.route.from+'–'+r.route.to+' с отдыхом 12 часов.');
+    if(r.status==='Отклонён')lines.push(r.lost?'Рейса '+r.route.from+'–'+r.route.to+' в графике нет: он пересекается с отпуском, выходным или отдыхом.':'Нет подходящей цепочки рейсов '+r.route.from+'–'+r.route.to+' вне отпуска и с нужным отдыхом.');
   }else{
     if(r.vac.length)lines.push('Отпуск (LVE): '+days(r.vac)+'.');
     if(r.off.length)lines.push('Выходной: '+days(r.off)+'.');
@@ -1589,6 +1593,13 @@ function detailsPanel(){
   return '<div class="mgt">My details (shown in request replies)</div><div class="mgroup"><div class="aform">'+
     inp('pd-name','Name',me.name!==u.id?me.name:'')+inp('pd-pos','Position',st.position)+inp('pd-grp','Flight group',st.group)+inp('pd-unit','Unit',st.unit)+
     '<button class="btn" data-act="pdsave">Save</button></div></div>';
+}
+/* отклонённые из-за снятого рейса заявки пробуем поставить ещё раз */
+function retryLost(){
+  (S.settings.req||[]).filter(function(r){return r.lost&&!r.retried&&r.fday&&r.month+'-'+pad2(r.fday)>todayStr}).forEach(function(r){
+    r.retried=true;var p=parseReq(r.text);if(p.route)routeRequest(r.text,p);
+  });
+  saveSettings();
 }
 function reqPanel(ph,title){
   var h='<div class="mgt">'+(title||'Crew planning')+'</div><div class="mgroup"><div class="aform rqf"><textarea id="rq-text" rows="4" maxlength="500" placeholder="'+(ph||'')+'">'+esc(S.reqDraft||'')+'</textarea>'+
@@ -1687,7 +1698,7 @@ async function boot(cid){
   try{if(S.status==='ready'){
     if(fresh){S.settings.base=acc.base||'DME';saveSettings()}
     if(!S.settings.patv2){S.settings.patv2=1;S.settings.pattern='free';saveSettings()}
-    autoRoster();leaveFix();makeAnswers();
+    autoRoster();leaveFix();makeAnswers();retryLost();
   }}catch(e){toast('Auto-roster failed: '+(e&&e.message||e))}
   S.scrollTo=todayStr;
   render();
@@ -1701,7 +1712,7 @@ async function init(){
 }
 function viewAuth(){
   var logo='<div class="alogo2"><svg viewBox="0 0 24 24"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg><b>SimCrew</b><span>A320 Family · simulator</span></div>';
-  var foot='<div class="afoot"><span>Training simulator, version 86. Not affiliated with any airline or its apps.</span></div>';
+  var foot='<div class="afoot"><span>Training simulator, version 87. Not affiliated with any airline or its apps.</span></div>';
   if(S.status==='loading')return '<div class="auth">'+logo+'<div class="note" style="text-align:center">Loading…</div></div>'+foot;
   var first=false,base=S.authBase||'DME',f='';
   if(first){
@@ -1759,7 +1770,7 @@ function adminPanel(){
 function accountPanel(){
   return '<button class="mlogout" data-act="logout">Log out</button><button class="mdel" data-act="delacc">'+(S.delArm?'Tap again to delete':'Delete profile')+'</button>'+
     (S.delArm?'<div class="mfootnote">This removes the roster and settings of this profile. It cannot be undone.</div>':'')+
-    '<div class="mfootnote">SimCrew · version 86<br>Unofficial tool for flight simulators, not affiliated with any airline. Next month’s roster is published between the 25th and 30th. Reporting is 1 hour before departure, debriefing 20 minutes after arrival.</div>';
+    '<div class="mfootnote">SimCrew · version 87<br>Unofficial tool for flight simulators, not affiliated with any airline. Next month’s roster is published between the 25th and 30th. Reporting is 1 hour before departure, debriefing 20 minutes after arrival.</div>';
 }
 function authErr(t){var el=$('#au-err');if(el)el.textContent=t}
 function doLogout(){
