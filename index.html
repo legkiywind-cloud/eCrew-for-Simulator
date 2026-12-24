@@ -1492,82 +1492,96 @@ function routeRequest(text,p){
   S.settings.req=(S.settings.req||[]).concat([r]).slice(-10);
   S.reqDraft='';makeAnswers();saveSettings();render();toast('Request submitted',4000);
 }
-/* ---------- ответы на заявки ---------- */
-var ANSWER_MS=60000;
-var RST={'Выполнен':'planned','Частично':'partly planned','Отклонён':'not planned','Принят':'accepted'};
+/* ---------- ответы на заявки (на русском) ---------- */
+var ANSWER_MS=60000,ALANG=2;
+var RST={'Выполнен':'запланирована','Частично':'запланирована частично','Отклонён':'отклонена','Принят':'принята'};
+var MNOM=['январь','февраль','март','апрель','май','июнь','июль','август','сентябрь','октябрь','ноябрь','декабрь'];
+var MGEN=['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
 function reqAnswer(r){
-  var y=+r.month.slice(0,4),m=+r.month.slice(5)-1,mon=MONTHS[m],nd=new Date(Date.UTC(y,m+1,0)).getUTCDate(),base=S.settings.base;
-  var city=function(c){return AP[c]?AP[c].city:c},num=function(f){return f.no.replace(/^S7\s*/,'')};
-  var mine=allFlights().filter(function(f){return f.req===r.id}),lines=[],main=null;
-  var days=function(a){return span(a.slice().sort(function(p,q){return p-q}))+' '+mon};
-  if(r.status==='Принят')lines.push('Your request is on file. It will be included when the '+mon+' roster is published.');
-  else{
-    if(r.route){
-      main=mine.filter(function(f){return f.from===r.route.from&&f.to===r.route.to})[0];
-      if(r.status==='Отклонён')lines.push('No suitable chain of flights '+r.route.from+'–'+r.route.to+' with 12 h rest.');
-    }
-    if(r.status!=='Отклонён'||!r.route){
-      if(r.vac.length)lines.push('Leave: '+days(r.vac)+'.');
-      if(r.off.length&&r.status!=='Отклонён')lines.push('Day off: '+days(r.off)+'.');
-      if((r.ftg||[]).length)lines.push('Fatigue rest (FTG): '+days(r.ftg)+'.');
-      if((r.sick||[]).length)lines.push('Sick leave opened: '+days(r.sick)+'. Get well soon.');
-      (r.drop||[]).forEach(function(X){
-        if((r.removed||[]).indexOf(X)>=0)lines.push('Flight to '+city(X)+' removed.');
-        else if(r.live)lines.push('No future flight to '+city(X)+' to remove.')});
-      (r.dest||[]).forEach(function(X){
-        var f=mine.filter(function(f){return f.to===X})[0]||(S.months[r.month]||[]).filter(function(f){return f.to===X&&f.dep.slice(0,10)>todayStr})[0];
-        if(f){main=main||f;lines.push('Flight to '+city(X)+': '+(+f.dep.slice(8,10))+' '+MONTHS[+f.dep.slice(5,7)-1]+', '+num(f)+'.')}
-        else lines.push('Flight to '+city(X)+' could not be planned: '+(planTrip(y,m,base,X,1,nd,{},[])?'no free days for it':'no suitable flights in the timetable')+'.')});
-    }
-    if(r.fday&&main&&+main.dep.slice(8,10)!==r.fday)lines.push(r.fday+' '+mon+' was not possible, so the nearest suitable date was taken.');
-    if(mine.length>1)lines.push('Sectors: '+mine.slice().sort(byDep).map(function(f){return num(f)+' '+f.from+'–'+f.to+' '+(+f.dep.slice(8,10))+' '+MON_G3(f.dep)+' '+f.dep.slice(11,16)}).join('; ')+'.');
-    if(r.route&&main&&r.route.reg&&!findReg(r.route.reg))lines.push('Aircraft '+r.route.reg+' is not in the fleet.');
+  var y=+r.month.slice(0,4),m=+r.month.slice(5)-1,nd=new Date(Date.UTC(y,m+1,0)).getUTCDate(),base=S.settings.base;
+  var city=function(c){return RUCITY[c]||(AP[c]?AP[c].city:c)},num=function(f){return f.no.replace(/^S7\s*/,'')};
+  var day=function(iso){return (+iso.slice(8,10))+' '+MGEN[+iso.slice(5,7)-1]};
+  var mine=allFlights().filter(function(f){return f.req===r.id}).sort(byDep),lines=[],main=null;
+  var days=function(a){return span(a.slice().sort(function(p,q){return p-q}))+' '+MGEN[m]};
+  if(r.status==='Принят')lines.push('Заявка зарегистрирована. Она будет учтена при публикации графика на '+MNOM[m]+'.');
+  else if(r.route){
+    main=mine.filter(function(f){return f.from===r.route.from&&f.to===r.route.to})[0];
+    if(r.status==='Отклонён')lines.push(r.lost?'Рейса '+r.route.from+'–'+r.route.to+' в графике нет: он пересекается с отпуском, выходным или отдыхом.':'Нет подходящей цепочки рейсов '+r.route.from+'–'+r.route.to+' с отдыхом 12 часов.');
+  }else{
+    if(r.vac.length)lines.push('Отпуск (LVE): '+days(r.vac)+'.');
+    if(r.off.length)lines.push('Выходной: '+days(r.off)+'.');
+    if((r.ftg||[]).length)lines.push('Отдых по усталости (FTG): '+days(r.ftg)+'.');
+    if((r.sick||[]).length)lines.push('Открыт больничный: '+days(r.sick)+'. Выздоравливайте.');
+    (r.drop||[]).forEach(function(X){
+      if((r.removed||[]).indexOf(X)>=0)lines.push('Рейс в '+city(X)+' снят.');
+      else if(r.live)lines.push('Будущего рейса в '+city(X)+' в графике нет, снимать нечего.')});
+    (r.dest||[]).forEach(function(X){
+      var f=mine.filter(function(f){return f.to===X})[0]||(S.months[r.month]||[]).filter(function(f){return f.to===X&&f.dep.slice(0,10)>todayStr})[0];
+      if(f){main=main||f;lines.push('Рейс в '+city(X)+': '+day(f.dep)+', '+num(f)+'.')}
+      else lines.push('Рейс в '+city(X)+' поставить не удалось: '+(planTrip(y,m,base,X,1,nd,{},[])?'нет свободных дней под него':'в расписании нет подходящих рейсов')+'.')});
+  }
+  if(r.status!=='Принят'){
+    if(r.fday&&main&&+main.dep.slice(8,10)!==r.fday)lines.push('На '+r.fday+' '+MGEN[m]+' поставить не вышло, взята ближайшая подходящая дата.');
+    if(mine.length>1)lines.push('Плечи (UTC): '+mine.map(function(f){return num(f)+' '+f.from+'–'+f.to+' '+day(f.dep)+' '+f.dep.slice(11,16)}).join('; ')+'.');
+    if(r.route&&main&&r.route.reg&&!findReg(r.route.reg))lines.push('Борта '+r.route.reg+' в парке нет.');
   }
   var all=(r.vac||[]).concat(r.off||[],r.sick||[],r.ftg||[]).sort(function(p,q){return p-q});
-  var type=r.route||(r.dest||[]).length||(r.drop||[]).length?'Flight':(r.sick||[]).length?'Sick leave':(r.ftg||[]).length?'Fatigue':(r.vac||[]).length?'Leave':(r.off||[]).length?'Day off':'Request';
+  var type=r.route||(r.dest||[]).length||(r.drop||[]).length?'рейс':(r.sick||[]).length?'больничный':(r.ftg||[]).length?'отдых по усталости':(r.vac||[]).length?'отпуск':(r.off||[]).length?'выходной':'изменение';
   var date=main?dmyS(main.dep.slice(0,10)):r.fday?dmyS(r.month+'-'+pad2(r.fday)):all.length?dmyS(r.month+'-'+pad2(all[0])):'';
   return {type:type,state:RST[r.status],dep:main?main.from:'',date:date,fno:main?num(main):'',lines:lines,done:r.status==='Выполнен'||r.status==='Частично'};
 }
-function MON_G3(iso){return MONTHS[+iso.slice(5,7)-1].slice(0,3)}
 /* на каждую заявку (и на каждую смену её статуса) готовится один ответ */
 function makeAnswers(){
-  var box=S.settings.inbox||[],have={},added=false;box.forEach(function(x){have[x.key]=1});
-  (S.settings.req||[]).forEach(function(r){
-    var key=r.id+'|'+r.status;if(!RST[r.status]||have[key])return;
-    var a=reqAnswer(r);a.key=key;a.no=100000+h32(r.id)%900000;a.text=r.text;a.at=Date.now()+ANSWER_MS;a.read=false;a.shown=false;
-    box=box.concat([a]);added=true;
+  var box=S.settings.inbox||[],changed=false,reqs=S.settings.req||[];
+  /* рейс по заявке позже сняли: ответ «запланирована» больше не верен */
+  reqs.forEach(function(r){
+    if(!r.route||r.status!=='Выполнен'||!r.fday)return;
+    if(r.month+'-'+pad2(r.fday)<=todayStr||allFlights().some(function(f){return f.req===r.id}))return;
+    r.status='Отклонён';r.lost=true;box=box.filter(function(x){return x.key.split('|')[0]!==r.id});changed=true;
   });
-  if(added){S.settings.inbox=box.slice(-30);saveSettings()}
+  /* старые ответы на английском переписываются */
+  box=box.filter(function(x){
+    if(x.lang===ALANG)return true;changed=true;
+    var r=reqs.filter(function(q){return q.id===x.key.split('|')[0]&&q.status===x.key.split('|')[1]})[0];
+    if(!r)return false;Object.assign(x,reqAnswer(r));x.lang=ALANG;return true;
+  });
+  var have={};box.forEach(function(x){have[x.key]=1});
+  reqs.forEach(function(r){
+    var key=r.id+'|'+r.status;if(!RST[r.status]||have[key])return;
+    var a=reqAnswer(r);a.key=key;a.lang=ALANG;a.no=100000+h32(r.id)%900000;a.text=r.text;a.at=Date.now()+ANSWER_MS;a.read=false;a.shown=false;
+    box=box.concat([a]);changed=true;
+  });
+  if(changed){S.settings.inbox=box.slice(-30);saveSettings()}
 }
 function inbox(){return (S.settings.inbox||[]).filter(function(x){return x.at<=Date.now()}).sort(function(a,b){return b.at-a.at})}
 function unread(){return inbox().filter(function(x){return !x.read}).length}
 function badge(){var b=document.querySelector('#tabs button[data-v="more"]');if(b)b.classList.toggle('hasmsg',!!S.user&&unread()>0)}
+var mtitle=function(x){return 'Заявка на '+x.type+' №'+x.no+' '+x.state};
 function deliver(){
   if(!S.user||S.status!=='ready')return;
   var fresh=inbox().filter(function(x){return !x.shown});
   if(fresh.length){fresh.forEach(function(x){x.shown=true});saveSettings();
-    toast('New message: request №'+fresh[0].no+' '+fresh[0].state,6000);
+    toast(mtitle(fresh[0]),6000);
     if(S.tab==='more'&&(!S.moreSub||S.moreSub==='inbox'))render()}
   badge();
 }
 var stamp=function(t){var i=new Date(t).toISOString();return dmyS(i.slice(0,10))+' '+i.slice(11,16)};
-var mtitle=function(x){return 'Request №'+x.no+' '+x.state};
 function inboxPage(){
   var l=inbox();
   if(!l.length)return '<div class="rempty">No messages yet. A reply arrives about a minute after you submit a request.</div>';
-  return '<div class="inbox">'+l.map(function(x){return '<button class="msgit'+(x.read?'':' new')+'" data-act="msg" data-v="'+x.key+'"><b>'+mtitle(x)+'</b><span>'+x.type+(x.date?' · '+x.date:'')+'</span><small>'+stamp(x.at)+' UTC</small></button>'}).join('')+'</div>';
+  return '<div class="inbox">'+l.map(function(x){return '<button class="msgit'+(x.read?'':' new')+'" data-act="msg" data-v="'+x.key+'"><b>'+mtitle(x)+'</b><span>'+(x.date||'')+'</span><small>'+stamp(x.at)+' UTC</small></button>'}).join('')+'</div>';
 }
 function msgPage(){
   var x=inbox().filter(function(x){return x.key===S.msgKey})[0];if(!x)return inboxPage();
-  var u=S.user||{},me=AUTH.accounts[u.id]||{},st=S.settings,
+  var u=S.user||{},me=AUTH.accounts[u.id]||{},st=S.settings,name=me.name&&me.name!==u.id?me.name:'',
     f=function(k,v){return v?'<p><b>'+k+':</b> '+esc(v)+'</p>':''};
-  var person=[['Name',me.name&&me.name!==u.id?me.name:''],['Staff number',u.id],['Position',st.position],['Flight group',st.group],['Unit',st.unit]].filter(function(p){return p[1]});
-  return '<article class="msg"><h2>[Roster requests] '+mtitle(x)+'</h2><p>Good day!</p>'+
-    '<p>Your request №'+x.no+' is '+x.state+'.'+(x.done?' The changes have been made to your roster.':'')+'</p>'+
-    f('Subject of event',me.name&&me.name!==u.id?me.name:u.id)+f('Request type',x.type)+f('Departure airport',x.dep?AP[x.dep].city+' ('+x.dep+')':'')+f('Event start date',x.date)+f('Flight number',x.fno)+
+  var person=[['ФИО',name],['Табельный номер',u.id],['Должность',st.position],['Лётная группа',st.group],['Подразделение',st.unit]].filter(function(p){return p[1]});
+  return '<article class="msg" lang="ru"><h2>[SimCrew: заявки в ростер] '+mtitle(x)+'</h2><p>Добрый день!</p>'+
+    '<p>Ваша заявка на '+x.type+' №'+x.no+' '+x.state+'.'+(x.done?' Изменения в ростер внесены.':'')+'</p>'+
+    f('Субъект события',name||u.id)+f('Тип заявки','Новая')+f('Аэропорт вылета',x.dep?(RUCITY[x.dep]||AP[x.dep].city)+' ('+x.dep+')':'')+f('Дата начала события',x.date)+f('Номер рейса',x.fno)+
     (x.lines.length?'<ul>'+x.lines.map(function(t){return '<li>'+esc(t)+'</li>'}).join('')+'</ul>':'')+
     '<table>'+person.map(function(p){return '<tr><th>'+p[0]+'</th><td>'+esc(p[1])+'</td></tr>'}).join('')+'</table>'+
-    '<p class="mq">Your text: “'+esc(x.text)+'”</p></article>';
+    '<p class="mq">Текст заявки: «'+esc(x.text)+'»</p></article>';
 }
 function detailsPanel(){
   var u=S.user||{},me=AUTH.accounts[u.id]||{},st=S.settings;
@@ -1687,7 +1701,7 @@ async function init(){
 }
 function viewAuth(){
   var logo='<div class="alogo2"><svg viewBox="0 0 24 24"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg><b>SimCrew</b><span>A320 Family · simulator</span></div>';
-  var foot='<div class="afoot"><span>Training simulator, version 85. Not affiliated with any airline or its apps.</span></div>';
+  var foot='<div class="afoot"><span>Training simulator, version 86. Not affiliated with any airline or its apps.</span></div>';
   if(S.status==='loading')return '<div class="auth">'+logo+'<div class="note" style="text-align:center">Loading…</div></div>'+foot;
   var first=false,base=S.authBase||'DME',f='';
   if(first){
@@ -1745,7 +1759,7 @@ function adminPanel(){
 function accountPanel(){
   return '<button class="mlogout" data-act="logout">Log out</button><button class="mdel" data-act="delacc">'+(S.delArm?'Tap again to delete':'Delete profile')+'</button>'+
     (S.delArm?'<div class="mfootnote">This removes the roster and settings of this profile. It cannot be undone.</div>':'')+
-    '<div class="mfootnote">SimCrew · version 85<br>Unofficial tool for flight simulators, not affiliated with any airline. Next month’s roster is published between the 25th and 30th. Reporting is 1 hour before departure, debriefing 20 minutes after arrival.</div>';
+    '<div class="mfootnote">SimCrew · version 86<br>Unofficial tool for flight simulators, not affiliated with any airline. Next month’s roster is published between the 25th and 30th. Reporting is 1 hour before departure, debriefing 20 minutes after arrival.</div>';
 }
 function authErr(t){var el=$('#au-err');if(el)el.textContent=t}
 function doLogout(){
