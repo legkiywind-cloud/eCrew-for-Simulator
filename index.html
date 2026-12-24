@@ -741,6 +741,19 @@ body.fl .panel.dk .mfoot span,body.fl .panel.dk .mfoot span:last-child{margin-to
 .msg th{width:40%;background:#3a3a3a;color:#bbb;font-weight:600}
 .msg .mq{color:#9a9a9a;font-size:13px}
 .dl{display:flex;flex-direction:column;gap:4px;font-size:13px;color:#bbb}
+
+/* v89 real map */
+.rmap{position:relative;width:100%;aspect-ratio:42/26;overflow:hidden;background:#aad3df}
+.rmap img{position:absolute;max-width:none;display:block;user-select:none}
+.rmap svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+.rmap .rcase{fill:none;stroke:#fff;stroke-width:6;stroke-linecap:round}
+.rmap .rway2{fill:none;stroke:#1e63d6;stroke-width:3.2;stroke-linecap:round}
+.rmap .rdot{fill:#1e63d6;stroke:#fff;stroke-width:2.5}
+.rmap .rtag{fill:#1f1f1f}
+.rmap .rcode{fill:#fff;font:700 13px var(--f);text-anchor:middle}
+.rmap .rattr{position:absolute;right:0;bottom:0;padding:1px 5px;background:rgba(255,255,255,.8);color:#333;font-size:9px}
+.rfall,.rmapw.off .rmap{display:none}
+.rmapw.off .rfall{display:block}
 </style>
 
 <header class="bar"><div class="in barin" id="bar"></div></header>
@@ -1712,7 +1725,7 @@ async function init(){
 }
 function viewAuth(){
   var logo='<div class="alogo2"><svg viewBox="0 0 24 24"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg><b>SimCrew</b><span>A320 Family · simulator</span></div>';
-  var foot='<div class="afoot"><span>Training simulator, version 88. Not affiliated with any airline or its apps.</span></div>';
+  var foot='<div class="afoot"><span>Training simulator, version 89. Not affiliated with any airline or its apps.</span></div>';
   if(S.status==='loading')return '<div class="auth">'+logo+'<div class="note" style="text-align:center">Loading…</div></div>'+foot;
   var first=false,base=S.authBase||'DME',f='';
   if(first){
@@ -1770,7 +1783,7 @@ function adminPanel(){
 function accountPanel(){
   return '<button class="mlogout" data-act="logout">Log out</button><button class="mdel" data-act="delacc">'+(S.delArm?'Tap again to delete':'Delete profile')+'</button>'+
     (S.delArm?'<div class="mfootnote">This removes the roster and settings of this profile. It cannot be undone.</div>':'')+
-    '<div class="mfootnote">SimCrew · version 88<br>Unofficial tool for flight simulators, not affiliated with any airline. Next month’s roster is published between the 25th and 30th. Reporting is 1 hour before departure, debriefing 20 minutes after arrival.</div>';
+    '<div class="mfootnote">SimCrew · version 89<br>Unofficial tool for flight simulators, not affiliated with any airline. Next month’s roster is published between the 25th and 30th. Reporting is 1 hour before departure, debriefing 20 minutes after arrival.</div>';
 }
 function authErr(t){var el=$('#au-err');if(el)el.textContent=t}
 function doLogout(){
@@ -2048,6 +2061,30 @@ function mapSVG(a,b){
   return '<svg class="wmap" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Route map '+a+' — '+b+'"><rect class="sea" width="'+W+'" height="'+H+'"/>'+land+cont+
     '<path class="rline2" d="'+route+'"/>'+pin(A)+pin(B)+'<text class="attr" x="'+(W-4)+'" y="'+(H-4)+'">Natural Earth</text></svg>';
 }
+/* настоящая карта: плитки OpenStreetMap; без сети остаётся нарисованная */
+function realMap(a,b){
+  var A=AP[a],B=AP[b],W=420,H=260,r=Math.PI/180;
+  var gc=gcPoints(A,B,48),prev=A.lon;
+  var pts=gc.map(function(p){var l=p.lon;while(l-prev>180)l-=360;while(l-prev<-180)l+=360;prev=l;
+    return [(l+180)/360,(1-Math.log(Math.tan(Math.PI/4+Math.max(-84,Math.min(84,p.lat))*r/2))/Math.PI)/2]});
+  var xs=pts.map(function(p){return p[0]}),ys=pts.map(function(p){return p[1]});
+  var x0=Math.min.apply(null,xs),x1=Math.max.apply(null,xs),y0=Math.min.apply(null,ys),y1=Math.max.apply(null,ys);
+  var world=Math.min((W-90)/Math.max(x1-x0,1e-6),(H-90)/Math.max(y1-y0,1e-6),256*64);
+  var z=Math.max(1,Math.floor(Math.log(world/256)/Math.LN2)),n=Math.pow(2,z),ts=world/n;
+  var ox=(x0+x1)/2*world-W/2,oy=(y0+y1)/2*world-H/2;
+  var pc=function(v,t){return (v/t*100).toFixed(3)+'%'},tiles='';
+  for(var tx=Math.floor(ox/ts);tx*ts<ox+W;tx++)for(var ty=Math.floor(oy/ts);ty*ts<oy+H;ty++){
+    if(ty<0||ty>=n)continue;
+    tiles+='<img alt="" draggable="false" src="https://tile.openstreetmap.org/'+z+'/'+(((tx%n)+n)%n)+'/'+ty+'.png" onerror="this.parentNode.parentNode.classList.add(\'off\')" style="left:'+pc(tx*ts-ox,W)+';top:'+pc(ty*ts-oy,H)+';width:'+pc(ts+.6,W)+';height:'+pc(ts+.6,H)+'">';
+  }
+  var q=pts.map(function(p){return [(p[0]*world-ox).toFixed(1),(p[1]*world-oy).toFixed(1)]});
+  var route=q.map(function(p,i){return (i?'L':'M')+p[0]+' '+p[1]}).join('');
+  var mark=function(p,code){var X=+p[0],Y=+p[1],lx=Math.max(26,Math.min(W-26,X));
+    return '<circle class="rdot" cx="'+X+'" cy="'+Y+'" r="6"/><rect class="rtag" x="'+(lx-23)+'" y="'+(Y-32)+'" width="46" height="20" rx="4"/><text class="rcode" x="'+lx+'" y="'+(Y-18)+'">'+code+'</text>'};
+  return '<div class="rmapw"><div class="rmap" role="img" aria-label="Route map '+a+' — '+b+'">'+tiles+
+    '<svg viewBox="0 0 '+W+' '+H+'"><path class="rcase" d="'+route+'"/><path class="rway2" d="'+route+'"/>'+mark(q[0],a)+mark(q[q.length-1],b)+'</svg>'+
+    '<span class="rattr">© OpenStreetMap</span></div><div class="rfall">'+mapSVG(a,b)+'</div></div>';
+}
 function mapSimple(a,b){
   var A=AP[a],Bp=AP[b],W=320,H=150,padx=70,pady=40,r=Math.PI/180;
   var kx=Math.cos((A.lat+Bp.lat)/2*r);
@@ -2080,7 +2117,7 @@ function viewFlight(){
   if(sib.length>1)legs='<div class="dots" hidden>'+sib.map(function(x,i){return '<button class="dot'+(x.id===f.id?' on':'')+'" data-act="open" data-id="'+x.id+'" aria-label="Flight '+(i+1)+' '+x.from+' '+x.to+'"></button>'}).join('')+'</div>';
   var body='<div class="panel dk"><div class="facts3"><div class="fl2"><span>AC Type</span><b>'+esc(f.ac.replace(/^A/,'').replace('neo','N'))+'</b></div><div class="fc"><span>Tail</span><b>'+tail+'</b></div><div class="fr2"><span>Exp. PAX</span><b>'+px.txt+'</b></div>'+
     '<div class="fl2"><span>Gate</span><b>-</b></div><div class="fc"><span>Stand</span><b>'+stand+'</b></div><div class="fr2"><span>Pax LF(%) <i class="inf">i</i></span><b>'+px.lf+'</b></div></div></div>'+
-    '<div class="panel dk nopad">'+mapSVG(f.from,f.to)+'<div class="mfoot"><span><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm4.2 14.2L11 13V7h1.5v5.2l4.5 2.7z"/></svg>'+pad2(Math.floor(f.blk/60))+pad2(f.blk%60)+'</span><span><svg viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8v4h2V3h-8v2h4l-6 6-4-4-8 8z"/></svg>'+Math.round(d).toLocaleString('en-US').replace(',','')+' Km</span></div></div>'+
+    '<div class="panel dk nopad">'+realMap(f.from,f.to)+'<div class="mfoot"><span><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm4.2 14.2L11 13V7h1.5v5.2l4.5 2.7z"/></svg>'+pad2(Math.floor(f.blk/60))+pad2(f.blk%60)+'</span><span><svg viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8v4h2V3h-8v2h4l-6 6-4-4-8 8z"/></svg>'+Math.round(d).toLocaleString('en-US').replace(',','')+' Km</span></div></div>'+
     '<div class="panel dk"><button class="crew" data-act="crewtog"><svg viewBox="0 0 24 24"><path d="M16 11a3 3 0 1 0-3-3 3 3 0 0 0 3 3zm-8 0a3 3 0 1 0-3-3 3 3 0 0 0 3 3zm0 2c-2.3 0-7 1.2-7 3.5V19h14v-2.5C15 14.2 10.3 13 8 13zm8 0c-.3 0-.6 0-1 .1 1.2.8 2 1.9 2 3.4V19h6v-2.5c0-2.3-4.700-3.500-7-3.500z"/></svg><span>Crew</span><b>6 <i>'+(S.crewOpen?'⌃':'⌄')+'</i></b></button>'+
     (S.crewOpen?'<div class="note lt">2 pilots, 4 cabin crew</div>':'')+'</div>';
   return band+IN(body+legs);
