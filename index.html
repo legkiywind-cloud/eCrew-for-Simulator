@@ -721,6 +721,26 @@ body.fl .facts3{align-items:start;gap:14px 6px}
 body.fl .facts3>div.fc,body.fl .facts3>div.fr2,body.fl .facts3>div:nth-child(n+4).fc,body.fl .facts3>div:nth-child(n+4).fr2{padding-top:0;margin-top:0}
 body.fl .facts3 span{white-space:nowrap}
 body.fl .panel.dk .mfoot span,body.fl .panel.dk .mfoot span:last-child{margin-top:0}
+
+/* v84 messages */
+.mit em{display:inline-block;min-width:20px;padding:0 6px;margin-left:6px;border-radius:10px;background:#d93a3a;color:#fff;font:700 12px/20px var(--f);font-style:normal;text-align:center}
+#tabs button.hasmsg{background-image:radial-gradient(circle at calc(50% + 17px) 10px,#d93a3a 4.5px,transparent 5px)!important}
+.inbox{display:flex;flex-direction:column}
+.msgit{display:flex;flex-direction:column;gap:3px;width:100%;text-align:left;padding:12px 8px;border:0;border-bottom:1px solid #444;background:transparent;color:#cfcfcf;font:400 14px var(--f)}
+.msgit b{font-size:16px;color:#fff;font-weight:500}
+.msgit.new b{font-weight:800}
+.msgit.new b::before{content:"● ";color:#d93a3a}
+.msgit small{color:#9a9a9a;font-size:12px}
+.msg{color:#f2f2f2;font:400 16px/1.55 var(--f);padding:6px 2px 20px}
+.msg h2{font-size:21px;line-height:1.35;margin:4px 0 16px}
+.msg p{margin:0 0 4px}
+.msg p+p b:first-child{font-weight:700}
+.msg ul{margin:14px 0;padding-left:20px}
+.msg table{width:100%;border-collapse:collapse;margin:16px 0;font-size:14px}
+.msg th,.msg td{border:1px solid #555;padding:7px 9px;text-align:left;vertical-align:top;overflow-wrap:anywhere}
+.msg th{width:40%;background:#3a3a3a;color:#bbb;font-weight:600}
+.msg .mq{color:#9a9a9a;font-size:13px}
+.dl{display:flex;flex-direction:column;gap:4px;font-size:13px;color:#bbb}
 </style>
 
 <header class="bar"><div class="in barin" id="bar"></div></header>
@@ -1343,7 +1363,7 @@ function closeSick(text){
   if(!had){$('#rq-err').textContent='No open sick leave';return}
   adjustMonth(+mk.slice(0,4),+mk.slice(5)-1);
   S.settings.req=(S.settings.req||[]).concat([{id:'r'+Date.now(),month:mk,text:text,vac:[],off:[],dest:[],drop:[],closed:true,status:'Выполнен',reply:'Больничный закрыт, с завтрашнего дня вы снова в графике. Снятые рейсы не возвращаются: попросите новые, если нужно.'}]).slice(-10);
-  S.reqDraft='';saveSettings();render();toast('Sick leave closed');
+  S.reqDraft='';makeAnswers();saveSettings();render();toast('Sick leave closed');
 }
 /* ---------- конкретный маршрут: «из Домодедово в Новосибирск и обратно», время прилёта, борт ---------- */
 function findAP(word){
@@ -1468,7 +1488,91 @@ function routeRequest(text,p){
     if(!unbuilt(mk))fillMarks(p.y,p.m);
   }
   S.settings.req=(S.settings.req||[]).concat([r]).slice(-10);
-  S.reqDraft='';saveSettings();render();toast('Request submitted',4000);
+  S.reqDraft='';makeAnswers();saveSettings();render();toast('Request submitted',4000);
+}
+/* ---------- ответы на заявки ---------- */
+var ANSWER_MS=60000;
+var RST={'Выполнен':'planned','Частично':'partly planned','Отклонён':'not planned','Принят':'accepted'};
+function reqAnswer(r){
+  var y=+r.month.slice(0,4),m=+r.month.slice(5)-1,mon=MONTHS[m],nd=new Date(Date.UTC(y,m+1,0)).getUTCDate(),base=S.settings.base;
+  var city=function(c){return AP[c]?AP[c].city:c},num=function(f){return f.no.replace(/^S7\s*/,'')};
+  var mine=allFlights().filter(function(f){return f.req===r.id}),lines=[],main=null;
+  var days=function(a){return span(a.slice().sort(function(p,q){return p-q}))+' '+mon};
+  if(r.status==='Принят')lines.push('Your request is on file. It will be included when the '+mon+' roster is published.');
+  else{
+    if(r.route){
+      main=mine.filter(function(f){return f.from===r.route.from&&f.to===r.route.to})[0];
+      if(r.status==='Отклонён')lines.push('No suitable chain of flights '+r.route.from+'–'+r.route.to+' with 12 h rest.');
+    }
+    if(r.status!=='Отклонён'||!r.route){
+      if(r.vac.length)lines.push('Leave: '+days(r.vac)+'.');
+      if(r.off.length&&r.status!=='Отклонён')lines.push('Day off: '+days(r.off)+'.');
+      if((r.ftg||[]).length)lines.push('Fatigue rest (FTG): '+days(r.ftg)+'.');
+      if((r.sick||[]).length)lines.push('Sick leave opened: '+days(r.sick)+'. Get well soon.');
+      (r.drop||[]).forEach(function(X){
+        if((r.removed||[]).indexOf(X)>=0)lines.push('Flight to '+city(X)+' removed.');
+        else if(r.live)lines.push('No future flight to '+city(X)+' to remove.')});
+      (r.dest||[]).forEach(function(X){
+        var f=mine.filter(function(f){return f.to===X})[0]||(S.months[r.month]||[]).filter(function(f){return f.to===X&&f.dep.slice(0,10)>todayStr})[0];
+        if(f){main=main||f;lines.push('Flight to '+city(X)+': '+(+f.dep.slice(8,10))+' '+MONTHS[+f.dep.slice(5,7)-1]+', '+num(f)+'.')}
+        else lines.push('Flight to '+city(X)+' could not be planned: '+(planTrip(y,m,base,X,1,nd,{},[])?'no free days for it':'no suitable flights in the timetable')+'.')});
+    }
+    if(r.fday&&main&&+main.dep.slice(8,10)!==r.fday)lines.push(r.fday+' '+mon+' was not possible, so the nearest suitable date was taken.');
+    if(mine.length>1)lines.push('Sectors: '+mine.slice().sort(byDep).map(function(f){return num(f)+' '+f.from+'–'+f.to+' '+(+f.dep.slice(8,10))+' '+MON_G3(f.dep)+' '+f.dep.slice(11,16)}).join('; ')+'.');
+    if(r.route&&main&&r.route.reg&&!findReg(r.route.reg))lines.push('Aircraft '+r.route.reg+' is not in the fleet.');
+  }
+  var all=(r.vac||[]).concat(r.off||[],r.sick||[],r.ftg||[]).sort(function(p,q){return p-q});
+  var type=r.route||(r.dest||[]).length||(r.drop||[]).length?'Flight':(r.sick||[]).length?'Sick leave':(r.ftg||[]).length?'Fatigue':(r.vac||[]).length?'Leave':(r.off||[]).length?'Day off':'Request';
+  var date=main?dmyS(main.dep.slice(0,10)):r.fday?dmyS(r.month+'-'+pad2(r.fday)):all.length?dmyS(r.month+'-'+pad2(all[0])):'';
+  return {type:type,state:RST[r.status],dep:main?main.from:'',date:date,fno:main?num(main):'',lines:lines,done:r.status==='Выполнен'||r.status==='Частично'};
+}
+function MON_G3(iso){return MONTHS[+iso.slice(5,7)-1].slice(0,3)}
+/* на каждую заявку (и на каждую смену её статуса) готовится один ответ */
+function makeAnswers(){
+  var box=S.settings.inbox||[],have={},added=false;box.forEach(function(x){have[x.key]=1});
+  (S.settings.req||[]).forEach(function(r){
+    var key=r.id+'|'+r.status;if(!RST[r.status]||have[key])return;
+    var a=reqAnswer(r);a.key=key;a.no=100000+h32(r.id)%900000;a.text=r.text;a.at=Date.now()+ANSWER_MS;a.read=false;a.shown=false;
+    box=box.concat([a]);added=true;
+  });
+  if(added){S.settings.inbox=box.slice(-30);saveSettings()}
+}
+function inbox(){return (S.settings.inbox||[]).filter(function(x){return x.at<=Date.now()}).sort(function(a,b){return b.at-a.at})}
+function unread(){return inbox().filter(function(x){return !x.read}).length}
+function badge(){var b=document.querySelector('#tabs button[data-v="more"]');if(b)b.classList.toggle('hasmsg',!!S.user&&unread()>0)}
+function deliver(){
+  if(!S.user||S.status!=='ready')return;
+  var fresh=inbox().filter(function(x){return !x.shown});
+  if(fresh.length){fresh.forEach(function(x){x.shown=true});saveSettings();
+    toast('New message: request №'+fresh[0].no+' '+fresh[0].state,6000);
+    if(S.tab==='more'&&(!S.moreSub||S.moreSub==='inbox'))render()}
+  badge();
+}
+var stamp=function(t){var i=new Date(t).toISOString();return dmyS(i.slice(0,10))+' '+i.slice(11,16)};
+var mtitle=function(x){return 'Request №'+x.no+' '+x.state};
+function inboxPage(){
+  var l=inbox();
+  if(!l.length)return '<div class="rempty">No messages yet. A reply arrives about a minute after you submit a request.</div>';
+  return '<div class="inbox">'+l.map(function(x){return '<button class="msgit'+(x.read?'':' new')+'" data-act="msg" data-v="'+x.key+'"><b>'+mtitle(x)+'</b><span>'+x.type+(x.date?' · '+x.date:'')+'</span><small>'+stamp(x.at)+' UTC</small></button>'}).join('')+'</div>';
+}
+function msgPage(){
+  var x=inbox().filter(function(x){return x.key===S.msgKey})[0];if(!x)return inboxPage();
+  var u=S.user||{},me=AUTH.accounts[u.id]||{},st=S.settings,
+    f=function(k,v){return v?'<p><b>'+k+':</b> '+esc(v)+'</p>':''};
+  var person=[['Name',me.name&&me.name!==u.id?me.name:''],['Staff number',u.id],['Position',st.position],['Flight group',st.group],['Unit',st.unit]].filter(function(p){return p[1]});
+  return '<article class="msg"><h2>[Roster requests] '+mtitle(x)+'</h2><p>Good day!</p>'+
+    '<p>Your request №'+x.no+' is '+x.state+'.'+(x.done?' The changes have been made to your roster.':'')+'</p>'+
+    f('Subject of event',me.name&&me.name!==u.id?me.name:u.id)+f('Request type',x.type)+f('Departure airport',x.dep?AP[x.dep].city+' ('+x.dep+')':'')+f('Event start date',x.date)+f('Flight number',x.fno)+
+    (x.lines.length?'<ul>'+x.lines.map(function(t){return '<li>'+esc(t)+'</li>'}).join('')+'</ul>':'')+
+    '<table>'+person.map(function(p){return '<tr><th>'+p[0]+'</th><td>'+esc(p[1])+'</td></tr>'}).join('')+'</table>'+
+    '<p class="mq">Your text: “'+esc(x.text)+'”</p></article>';
+}
+function detailsPanel(){
+  var u=S.user||{},me=AUTH.accounts[u.id]||{},st=S.settings;
+  var inp=function(id,label,val){return '<label class="dl">'+label+'<input id="'+id+'" class="ain" maxlength="40" autocomplete="off" value="'+esc(val||'')+'"></label>'};
+  return '<div class="mgt">My details (shown in request replies)</div><div class="mgroup"><div class="aform">'+
+    inp('pd-name','Name',me.name!==u.id?me.name:'')+inp('pd-pos','Position',st.position)+inp('pd-grp','Flight group',st.group)+inp('pd-unit','Unit',st.unit)+
+    '<button class="btn" data-act="pdsave">Save</button></div></div>';
 }
 function reqPanel(ph,title){
   var h='<div class="mgt">'+(title||'Crew planning')+'</div><div class="mgroup"><div class="aform rqf"><textarea id="rq-text" rows="4" maxlength="500" placeholder="'+(ph||'')+'">'+esc(S.reqDraft||'')+'</textarea>'+
@@ -1567,7 +1671,7 @@ async function boot(cid){
   try{if(S.status==='ready'){
     if(fresh){S.settings.base=acc.base||'DME';saveSettings()}
     if(!S.settings.patv2){S.settings.patv2=1;S.settings.pattern='free';saveSettings()}
-    autoRoster();leaveFix();
+    autoRoster();leaveFix();makeAnswers();
   }}catch(e){toast('Auto-roster failed: '+(e&&e.message||e))}
   S.scrollTo=todayStr;
   render();
@@ -1581,7 +1685,7 @@ async function init(){
 }
 function viewAuth(){
   var logo='<div class="alogo2"><svg viewBox="0 0 24 24"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg><b>SimCrew</b><span>A320 Family · simulator</span></div>';
-  var foot='<div class="afoot"><span>Training simulator, version 83. Not affiliated with any airline or its apps.</span></div>';
+  var foot='<div class="afoot"><span>Training simulator, version 84. Not affiliated with any airline or its apps.</span></div>';
   if(S.status==='loading')return '<div class="auth">'+logo+'<div class="note" style="text-align:center">Loading…</div></div>'+foot;
   var first=false,base=S.authBase||'DME',f='';
   if(first){
@@ -1639,7 +1743,7 @@ function adminPanel(){
 function accountPanel(){
   return '<button class="mlogout" data-act="logout">Log out</button><button class="mdel" data-act="delacc">'+(S.delArm?'Tap again to delete':'Delete profile')+'</button>'+
     (S.delArm?'<div class="mfootnote">This removes the roster and settings of this profile. It cannot be undone.</div>':'')+
-    '<div class="mfootnote">SimCrew · version 83<br>Unofficial tool for flight simulators, not affiliated with any airline. Next month’s roster is published between the 25th and 30th. Reporting is 1 hour before departure, debriefing 20 minutes after arrival.</div>';
+    '<div class="mfootnote">SimCrew · version 84<br>Unofficial tool for flight simulators, not affiliated with any airline. Next month’s roster is published between the 25th and 30th. Reporting is 1 hour before departure, debriefing 20 minutes after arrival.</div>';
 }
 function authErr(t){var el=$('#au-err');if(el)el.textContent=t}
 function doLogout(){
@@ -1986,14 +2090,14 @@ function viewRoutes(){
     '<div id="routeList">'+routeListHTML()+'</div>'+
     '<div class="mfootnote">Timetable for the week of 21–27 December 2026, times in UTC.</div>');
 }
-var MORE=[['My Schedule',[['checkout','Check Out']]],
+var MORE=[['My Schedule',[['inbox','Messages'],['checkout','Check Out']]],
   ['Schedule Bidding and Request',[['dayoff','Day Off Requests'],['vacation','Vacation Bidding'],['flights','Flight Requests']]],
   ['Training',[['expiry','Training and Other Expiry Dates'],['history','Training History']]],
   ["My Airline's Network",[['airports','Airport Information'],['pairings','Pairings Information']]],
   ['Reports',[['rsched','Personal Crew Schedule report'],['rallow','Crew Allowances report'],['rlog','Pilot LogBook report']]],
   ['Settings',[['profile','Profile'],['codes','Duty Codes']]]];
-function moreTitle(id){var t='';MORE.forEach(function(g){g[1].forEach(function(x){if(x[0]===id)t=x[1]})});return t}
-function mList(){return '<div class="mlist">'+MORE.map(function(g){return '<div class="mhd">'+g[0]+'</div>'+g[1].map(function(x){return '<button class="mit" data-act="msub" data-v="'+x[0]+'"><span>'+x[1]+'</span><i></i></button>'}).join('')}).join('')+'</div>'}
+function moreTitle(id){if(id==='msg')return 'Message';var t='';MORE.forEach(function(g){g[1].forEach(function(x){if(x[0]===id)t=x[1]})});return t}
+function mList(){return '<div class="mlist">'+MORE.map(function(g){return '<div class="mhd">'+g[0]+'</div>'+g[1].map(function(x){return '<button class="mit" data-act="msub" data-v="'+x[0]+'"><span>'+x[1]+(x[0]==='inbox'&&unread()?' <em>'+unread()+'</em>':'')+'</span><i></i></button>'}).join('')}).join('')+'</div>'}
 function sheet(rows,empty){return rows.length?'<div class="sheet">'+rows.map(function(r){return '<div class="srow"><div><b>'+r[0]+'</b>'+(r[1]?'<small>'+r[1]+'</small>':'')+'</div><span>'+(r[2]||'')+'</span></div>'}).join('')+'</div>':'<div class="rempty">'+(empty||'No records yet.')+'</div>'}
 var nowIso=function(){return now.toISOString().slice(0,16)};
 var dShort=function(ds){return ds.slice(8,10)+' '+MONTHS[+ds.slice(5,7)-1].slice(0,3)+' '+ds.slice(0,4)};
@@ -2007,7 +2111,9 @@ var TRN=['Medical certificate','Type rating check (LPC)','Operator proficiency c
 function subPage(id){
   var uid=(S.user||{}).id||'';
   if(id==='codes')return codesPage();
-  if(id==='profile')return profilePanel()+adminPanel()+accountPanel();
+  if(id==='inbox')return inboxPage();
+  if(id==='msg')return msgPage();
+  if(id==='profile')return profilePanel()+detailsPanel()+adminPanel()+accountPanel();
   if(id==='dayoff')return reqPanel('E.g. Day off on 21 and 23 January','Day off request');
   if(id==='vacation')return reqPanel('E.g. Leave from 5 to 17 January','Vacation bid');
   if(id==='flights')return reqPanel('E.g. In January please give me a Dubai flight','Flight request');
@@ -2055,6 +2161,7 @@ function render(){document.body.classList.toggle('fl',!!S.user&&S.tab==='flight'
   $('#app').innerHTML=v();
   $('#nd').innerHTML=S.tab==='sched'?nextDutyHTML():'';
   document.querySelectorAll('#tabs button').forEach(function(b){b.classList.toggle('on',b.dataset.v===S.tab)});
+  badge();
   renderSave();
   if(S.tab==='sched'&&S.scrollTo&&document.getElementById){var el=document.getElementById('d-'+S.scrollTo);if(el)el.scrollIntoView({block:'start'});S.scrollTo=null}
 }
@@ -2068,9 +2175,12 @@ function addFlights(list){
 }
 var H={
   codes:function(){S.moreSub='codes';render();window.scrollTo(0,0)},
+  msg:function(t){S.msgKey=t.dataset.v;var x=inbox().filter(function(x){return x.key===S.msgKey})[0];if(x&&!x.read){x.read=true;saveSettings()}S.moreSub='msg';render();window.scrollTo(0,0)},
+  pdsave:function(){var a=AUTH.accounts[S.user.id],v=function(i){return $(i).value.trim()};
+    a.name=v('#pd-name')||S.user.id;S.user.name=a.name;S.settings.position=v('#pd-pos');S.settings.group=v('#pd-grp');S.settings.unit=v('#pd-unit');saveAuth();saveSettings();render();toast('Saved')},
   msub:function(t){S.moreSub=t.dataset.v;render();window.scrollTo(0,0)},
   checkout:function(t){var c=S.settings.co=S.settings.co||{};c[t.dataset.v]=nowIso().slice(11);saveSettings();render();toast('Checked out')},
-  codesback:function(){S.moreSub=null;render();window.scrollTo(0,0)},
+  codesback:function(){S.moreSub=S.moreSub==='msg'?'inbox':null;render();window.scrollTo(0,0)},
   tab:function(t){S.moreSub=null;S.tab=t.dataset.v;if(S.tab==='sched'&&ymKey(S.y,S.m)===todayStr.slice(0,7))S.scrollTo=todayStr;window.scrollTo(0,0);render()},
   back:function(){S.tab='sched';S.scrollTo=S.fid?(findFlight(S.fid)||{dep:todayStr}).dep.slice(0,10):todayStr;render()},
   open:function(t){var f=findFlight(t.dataset.id);if(!f)return;S.fid=f.id;S.tab='flight';render();window.scrollTo(0,0)},
@@ -2167,7 +2277,7 @@ var H={
         S.settings.req=b[1].concat([r]).slice(-10);
       }
     }else r.reply='Учтём при составлении графика, он выйдет '+dmyS(pubStr(p.y,p.m))+'.';
-    S.reqDraft='';saveSettings();render();toast('Request submitted',4000);
+    S.reqDraft='';makeAnswers();saveSettings();render();toast('Request submitted',4000);
   },
   reqdel:function(t){
     var id=t.dataset.id,r=(S.settings.req||[]).filter(function(x){return x.id===id})[0];if(!r)return;
@@ -2204,6 +2314,7 @@ document.addEventListener('input',function(e){if(e.target.id==='rq-text')S.reqDr
   if(e.target.id==='q'){S.rq=e.target.value;$('#routeList').innerHTML=routeListHTML()}});
 document.addEventListener('keydown',function(e){if(e.key==='Enter'&&e.target.id&&e.target.id.indexOf('au-')===0){var b=document.querySelector('.auth .btn');if(b)b.click()}});
 init();
+setInterval(deliver,3000);
 })();
 </script>
 
