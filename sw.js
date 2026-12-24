@@ -1,4 +1,4 @@
-var C='crewsim-3733b4de02',OWN=['./','index.html','manifest.webmanifest','icon-192.png','icon-512.png'];
+var C='crewsim-c009220ee8',OWN=['./','index.html','manifest.webmanifest','icon-192.png','icon-512.png'];
 self.addEventListener('install',function(e){e.waitUntil(caches.open(C).then(function(c){return c.addAll(OWN)}).then(function(){return self.skipWaiting()}))});
 self.addEventListener('activate',function(e){e.waitUntil(caches.keys().then(function(k){return Promise.all(k.filter(function(n){return n.indexOf('crewsim-')===0&&n!==C}).map(function(n){return caches.delete(n)}))}).then(function(){return self.clients.claim()}))});
 /* сеть первой, без сети из кэша */
