@@ -1616,6 +1616,34 @@ function reqPanel(ph,title){
     '<div class="aerr" id="rq-err" role="alert"></div><button class="btn" data-act="reqsend">Submit request</button></div></div>';
   return h;
 }
+/* в месяце 8–12 рейсов (разворот или эстафета целиком); прошедшие и заказанные не трогаются */
+function capTrips(y,m){
+  var mk=ymKey(y,m),nd=new Date(Date.UTC(y,m+1,0)).getUTCDate(),cap=8+h32('cap'+mk)%5;
+  var cur=todayStr.slice(0,7),left=mk===cur?nd-(+todayStr.slice(8,10)):mk>cur?nd:0;
+  var done=S.settings.capped=S.settings.capped||{};done[mk]=1;
+  var past=0,fixedN=0,free=[],keep=[];
+  rotations(S.months[mk]||[]).forEach(function(g){
+    if(g[0].dep.slice(0,10)<=todayStr||g.some(function(f){return f.st==='done'})){past++;keep=keep.concat(g)}
+    else if(g.some(function(f){return f.req||f.man||f.carry})){fixedN++;keep=keep.concat(g)}
+    else free.push(g);
+  });
+  var room=Math.max(0,Math.min(cap-past,Math.round(cap*left/nd))-fixedN);
+  if(free.length<=room)return false;
+  for(var k=0;k<room;k++)keep=keep.concat(free[Math.floor((k+.5)*free.length/room)]);
+  S.months[mk]=keep.sort(byDep);saveMonth(mk);
+  var am=S.settings.amk||{};Object.keys(am).forEach(function(k){if(k.slice(0,7)===mk&&k>todayStr){delete S.settings.marks[k];delete am[k]}});
+  return true;
+}
+/* уже составленные графики прореживаются один раз */
+function capExisting(){
+  var ty=now.getUTCFullYear(),tm=now.getUTCMonth();
+  [[ty,tm],[tm===11?ty+1:ty,(tm+1)%12]].forEach(function(p){
+    var mk=ymKey(p[0],p[1]);
+    if((S.settings.capped||{})[mk]||!(S.months[mk]||[]).some(function(f){return !f.carry}))return;
+    if(capTrips(p[0],p[1]))fillMarks(p[0],p[1]);
+  });
+  saveSettings();
+}
 function buildMonth(y,m,fromToday,auto){
   var mk=ymKey(y,m),keep=(S.months[mk]||[]).filter(function(f){return f.st==='done'||f.man||(fromToday&&f.dep.slice(0,10)<todayStr)});
   var am=S.settings.amk=S.settings.amk||{};Object.keys(am).forEach(function(k){if(k.slice(0,7)===mk){delete S.settings.marks[k];delete am[k]}});
@@ -1631,7 +1659,7 @@ function buildMonth(y,m,fromToday,auto){
     res=generate(y,m,Object.assign({},gs,{scope:'all',types:tp}),busy,others);
     if(res){S.settings.scope='all';S.settings.types=tp;saveSettings();toast('Destination and type filters reset: no flights matched them',7000)}}
   if(!res)return null;
-  S.months[mk]=keep.concat(res).sort(byDep);saveMonth(mk);fillMarks(y,m);return res;
+  S.months[mk]=keep.concat(res).sort(byDep);capTrips(y,m);saveMonth(mk);fillMarks(y,m);return res;
 }
 function autoRoster(){
   var ty=now.getUTCFullYear(),tm=now.getUTCMonth(),made=[],fixed=0;
@@ -1708,7 +1736,7 @@ async function boot(cid){
   try{if(S.status==='ready'){
     if(fresh){S.settings.base=acc.base||'DME';saveSettings()}
     if(!S.settings.patv2){S.settings.patv2=1;S.settings.pattern='free';saveSettings()}
-    autoRoster();leaveFix();makeAnswers();retryLost();
+    autoRoster();capExisting();leaveFix();makeAnswers();retryLost();
   }}catch(e){toast('Auto-roster failed: '+(e&&e.message||e))}
   S.scrollTo=todayStr;
   render();
@@ -1722,7 +1750,7 @@ async function init(){
 }
 function viewAuth(){
   var logo='<div class="alogo2"><svg viewBox="0 0 24 24"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg><b>SimCrew</b><span>A320 Family · simulator</span></div>';
-  var foot='<div class="afoot"><span>Training simulator, version 93. Not affiliated with any airline or its apps.</span></div>';
+  var foot='<div class="afoot"><span>Training simulator, version 94. Not affiliated with any airline or its apps.</span></div>';
   if(S.status==='loading')return '<div class="auth">'+logo+'<div class="note" style="text-align:center">Loading…</div></div>'+foot;
   var first=false,base=S.authBase||'DME',f='';
   if(first){
@@ -1780,7 +1808,7 @@ function adminPanel(){
 function accountPanel(){
   return '<button class="mlogout" data-act="logout">Log out</button><button class="mdel" data-act="delacc">'+(S.delArm?'Tap again to delete':'Delete profile')+'</button>'+
     (S.delArm?'<div class="mfootnote">This removes the roster and settings of this profile. It cannot be undone.</div>':'')+
-    '<div class="mfootnote">SimCrew · version 93<br>Unofficial tool for flight simulators, not affiliated with any airline. Next month’s roster is published between the 25th and 30th. Reporting is 1 hour before departure, debriefing 20 minutes after arrival.</div>';
+    '<div class="mfootnote">SimCrew · version 94<br>Unofficial tool for flight simulators, not affiliated with any airline. Next month’s roster is published between the 25th and 30th. Reporting is 1 hour before departure, debriefing 20 minutes after arrival.</div>';
 }
 function authErr(t){var el=$('#au-err');if(el)el.textContent=t}
 function doLogout(){
@@ -2394,13 +2422,19 @@ setInterval(deliver,3000);
 <button type="button" id="nonet-retry" style="border:0;border-radius:10px;background:#2196f3;color:#fff;font:600 16px system-ui,sans-serif;padding:12px 34px">Retry</button></div>
 <script>(function(){var g=document.getElementById('nonet'),run=0;
 function show(off){g.hidden=!off;g.style.display=off?'flex':'none'}
-function check(){var n=++run;if(navigator.onLine===false){show(true);return}
+var btn=document.getElementById('nonet-retry');
+function idle(){btn.disabled=false;btn.textContent='Retry'}
+function check(manual){var n=++run;if(navigator.onLine===false&&manual!==true){show(true);return}
   var c=new AbortController(),t=setTimeout(function(){c.abort()},12000);
-  fetch('manifest.webmanifest?ping='+Date.now(),{cache:'no-store',signal:c.signal}).then(function(r){clearTimeout(t);if(n===run)show(!r.ok)},function(){clearTimeout(t);if(n===run)show(true)})}
+  function done(ok){clearTimeout(t);if(n!==run)return;
+    if(manual!==true){show(!ok);return}
+    if(ok){location.reload();return}
+    show(true);btn.textContent='Still no connection';setTimeout(idle,1800)}
+  fetch('manifest.webmanifest?ping='+Date.now(),{cache:'no-store',signal:c.signal}).then(function(r){done(r.ok)},function(){done(false)})}
 addEventListener('online',check);addEventListener('offline',check);
 document.addEventListener('visibilitychange',function(){if(!document.hidden)check()});
-document.getElementById('nonet-retry').onclick=check;
-setInterval(function(){if(!document.hidden)check()},20000);check()})();</script>
+btn.onclick=function(){btn.disabled=true;btn.textContent='Checking…';setTimeout(function(){check(true)},600)};
+setInterval(function(){if(!document.hidden&&!btn.disabled)check()},20000);check()})();</script>
 <script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(function(){});
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(function(){});</script>
 </body></html>
